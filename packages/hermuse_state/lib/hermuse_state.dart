@@ -13,6 +13,7 @@ export 'src/media.dart';
 export 'src/model_selection.dart';
 export 'src/model_tiers.dart';
 export 'src/onboarding.dart';
+export 'src/provider_settings.dart';
 export 'src/permissions.dart';
 export 'src/product.dart';
 export 'src/providers.dart';

@@ -174,8 +174,24 @@ final class HermesRestClient {
     '/api/providers/oauth/${Uri.encodeComponent(providerId)}/poll/${Uri.encodeComponent(sessionId)}',
   );
 
-  Future<Map<String, Object?>> getModelOptions() =>
-      getJson('/api/model/options');
+  Future<Map<String, Object?>> getEnvVars() => getJson('/api/env');
+
+  Future<Map<String, Object?>> setEnvVar(String key, String value) =>
+      putJson('/api/env', {'key': key, 'value': value});
+
+  Future<Map<String, Object?>> deleteEnvVar(String key) =>
+      deleteWithBody('/api/env', {'key': key});
+
+  Future<Map<String, Object?>> disconnectOAuthProvider(String providerId) =>
+      delete('/api/providers/oauth/${Uri.encodeComponent(providerId)}');
+
+  Future<Map<String, Object?>> getModelOptions({
+    bool includeUnconfigured = false,
+    bool refresh = false,
+  }) => getJson('/api/model/options', {
+    'include_unconfigured': '$includeUnconfigured',
+    'refresh': '$refresh',
+  });
 
   Future<Map<String, Object?>> setModel(Map<String, Object?> body) =>
       postJson('/api/model/set', body);

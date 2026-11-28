@@ -7,6 +7,7 @@ import 'package:yellow_stick_ui/yellow_stick_ui.dart';
 import 'package:yellow_stick_ui_core/yellow_stick_ui_core.dart';
 
 import 'agent_avatar.dart' show avatarErrorText;
+import 'provider_settings.dart';
 
 /// A part of Settings another surface can open directly.
 enum SettingsSection { imageGeneration }
@@ -258,6 +259,11 @@ final class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               ],
                             ],
                           ),
+                        ),
+                        const SizedBox(height: YsSpace.lg),
+                        ProviderSettingsSection(
+                          instanceId: widget.instanceId,
+                          profile: widget.profile,
                         ),
                         if (widget.instanceId.isNotEmpty) ...[
                           const SizedBox(height: YsSpace.lg),
