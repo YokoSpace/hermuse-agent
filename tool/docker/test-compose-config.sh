@@ -16,7 +16,8 @@ export HERMUSE_RELAY_ORIGIN=https://app.example.invalid
 export HERMUSE_RELAY_ADMIN_TOKEN=compose-test-only
 export HERMES_DASHBOARD_BASIC_AUTH_USERNAME=compose-test
 export HERMES_DASHBOARD_BASIC_AUTH_PASSWORD=compose-test-only
-unset TS_AUTHKEY CLOUDFLARE_TUNNEL_TOKEN
+unset TS_AUTHKEY CLOUDFLARE_TUNNEL_TOKEN HERMUSE_RELAY_DASHBOARD_PORT \
+  HERMUSE_RELAY_DASHBOARD_ORIGIN TS_SERVE_CONFIG
 
 docker compose --env-file /dev/null -f compose.yaml config --format json > "$temporary/default.json"
 if docker compose --env-file /dev/null -f compose.yaml -f compose.cloudflare.yaml \
@@ -32,9 +33,20 @@ CLOUDFLARE_TUNNEL_TOKEN=compose-test-only \
   docker compose --profile cloudflare-disabled --env-file /dev/null \
   -f compose.yaml -f compose.cloudflare.yaml config --format json \
   > "$temporary/cloudflare-profile.json"
+HERMUSE_RELAY_DASHBOARD_PORT=8788 \
+HERMUSE_RELAY_DASHBOARD_ORIGIN=https://hermuse.example.invalid:8443 \
+TS_SERVE_CONFIG=/config/serve-dashboard.json \
+  docker compose --env-file /dev/null -f compose.yaml config --format json \
+  > "$temporary/dashboard.json"
+CLOUDFLARE_TUNNEL_TOKEN=compose-test-only \
+HERMUSE_RELAY_DASHBOARD_PORT=8788 \
+HERMUSE_RELAY_DASHBOARD_ORIGIN=https://dashboard.example.invalid \
+  docker compose --env-file /dev/null -f compose.yaml -f compose.cloudflare.yaml \
+  config --format json > "$temporary/cloudflare-dashboard.json"
 
 python3 - "$temporary/default.json" "$temporary/cloudflare.json" \
-  "$temporary/cloudflare-profile.json" <<'PY'
+  "$temporary/cloudflare-profile.json" "$temporary/dashboard.json" \
+  "$temporary/cloudflare-dashboard.json" <<'PY'
 import json
 import sys
 
@@ -46,6 +58,8 @@ def load(path):
 default = load(sys.argv[1])
 cloudflare = load(sys.argv[2])
 cloudflare_profile = load(sys.argv[3])
+dashboard = load(sys.argv[4])
+cloudflare_dashboard = load(sys.argv[5])
 
 
 def networks(service):
@@ -67,6 +81,8 @@ assert services["hermes"]["environment"]["HERMES_GATEWAY_BOOTSTRAP_STATE"] == "r
 assert networks(services["hermes"]) == {"backend"}
 assert networks(services["relay"]) == {"edge", "backend"}
 assert services["relay"]["environment"]["HERMUSE_RELAY_UPSTREAMS"] == "http://hermes:9119"
+assert services["relay"]["environment"]["HERMUSE_RELAY_DASHBOARD_PORT"] == ""
+assert services["relay"]["environment"]["HERMUSE_RELAY_DASHBOARD_ORIGIN"] == ""
 assert services["relay"]["environment"]["HERMUSE_RELAY_DB"] == (
     "/var/lib/hermuse-relay/hermuse_relay.db"
 )
@@ -120,6 +136,23 @@ cloudflare_profile_services = cloudflare_profile["services"]
 assert cloudflare_profile_services["tailscale"]["profiles"] == ["cloudflare-disabled"]
 assert cloudflare_profile_services["tailscale"]["environment"].get("TS_AUTHKEY", "") == ""
 
+dashboard_services = dashboard["services"]
+assert dashboard_services["relay"]["environment"]["HERMUSE_RELAY_DASHBOARD_PORT"] == "8788"
+assert dashboard_services["relay"]["environment"]["HERMUSE_RELAY_DASHBOARD_ORIGIN"] == (
+    "https://hermuse.example.invalid:8443"
+)
+assert dashboard_services["tailscale"]["environment"]["TS_SERVE_CONFIG"] == (
+    "/config/serve-dashboard.json"
+)
+assert all(not service.get("ports") for service in dashboard_services.values())
+cloudflare_dashboard_services = cloudflare_dashboard["services"]
+assert "tailscale" not in cloudflare_dashboard_services
+assert "cloudflared" in cloudflare_dashboard_services
+assert cloudflare_dashboard_services["relay"]["environment"][
+    "HERMUSE_RELAY_DASHBOARD_PORT"
+] == "8788"
+assert all(not service.get("ports") for service in cloudflare_dashboard_services.values())
+
 with open("tool/docker/tailscale/serve.json", encoding="utf-8") as file:
     serve = json.load(file)
 assert serve["TCP"]["443"]["HTTPS"] is True
@@ -127,6 +160,14 @@ assert serve["Web"]["${TS_CERT_DOMAIN}:443"]["Handlers"]["/"]["Proxy"] == (
     "http://127.0.0.1:8787"
 )
 assert "AllowFunnel" not in serve
+with open("tool/docker/tailscale/serve-dashboard.json", encoding="utf-8") as file:
+    dashboard_serve = json.load(file)
+assert dashboard_serve["TCP"]["443"]["HTTPS"] is True
+assert dashboard_serve["TCP"]["8443"]["HTTPS"] is True
+assert dashboard_serve["Web"]["${TS_CERT_DOMAIN}:8443"]["Handlers"]["/"]["Proxy"] == (
+    "http://127.0.0.1:8788"
+)
+assert "AllowFunnel" not in dashboard_serve
 
 with open(".dockerignore", encoding="utf-8") as file:
     dockerignore = {line.strip() for line in file}
