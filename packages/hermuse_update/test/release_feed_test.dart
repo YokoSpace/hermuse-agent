@@ -104,6 +104,27 @@ void main() {
   });
 
   group('checkForUpdate', () {
+    test('fetches the YokoSpace Fork releases feed', () async {
+      Uri? requestedUrl;
+      final client = MockClient((request) async {
+        requestedUrl = request.url;
+        return http.Response('[]', 200);
+      });
+
+      await checkForUpdate(
+        client: client,
+        currentVersion: '0.1.0+1',
+        platform: AppPlatform.linuxDeb,
+      );
+
+      expect(
+        requestedUrl,
+        Uri.parse(
+          'https://api.github.com/repos/YokoSpace/hermuse-agent/releases?per_page=100',
+        ),
+      );
+    });
+
     test('update available on a newer release with artifact', () async {
       final check = await checkForUpdate(
         client: _feedClient(_feed([_release(tag: 'hermuse/v0.2.0')])),

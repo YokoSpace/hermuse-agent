@@ -14,8 +14,8 @@
 # administrators create hermuse/v* tags, so no workflow token can) and follows
 # this run to its end. A release candidate (hermuse/vX.Y.Z-rc.N, `release.sh
 # rc`) takes the same path and stays a pre-release. This is the only workflow
-# that publishes. Its first job runs in the canonical repository only, so a
-# fork never releases; every other job follows it through `needs`.
+# that publishes. Its first job runs in the YokoSpace distribution repository;
+# every other job follows it through `needs`.
 #
 # The tag must have the form hermuse/vX.Y.Z[-rc.N], the run must be on it, it
 # must resolve to the run's commit and name exactly the pubspec version
@@ -66,8 +66,8 @@ concurrency:
 jobs:
   tag:
     name: Release tag
-    # Fork guard: only the canonical repository releases; the other jobs follow through `needs`.
-    if: github.repository == 'yellow-stick/hermuse-agent'
+    # Only the Fork's distribution repository releases; other jobs follow through `needs`.
+    if: github.repository == 'YokoSpace/hermuse-agent'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:

@@ -2130,7 +2130,7 @@ Future<void> main() async {
       await tester.tap(find.bySemanticsLabel('Allow and install'));
       await tester.pumpAndSettle();
       const body =
-          '{"identifier":"yellow-stick/hermuse-agent/hermes-plugin/hermuse",'
+          '{"identifier":"YokoSpace/hermuse-agent/hermes-plugin/hermuse",'
           '"enable":true,"force"';
       expect(calls, [
         'enable',

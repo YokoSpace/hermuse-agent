@@ -9,7 +9,8 @@
 # workflows that build and deploy it), and a dispatch, which deploys the
 # dispatched ref. The project has no Git builds; this workflow is the only
 # production publisher (pull request previews: web-pr.yml). Secrets:
-# NETLIFY_AUTH_TOKEN, NETLIFY_DEMO_SITE_ID.
+# NETLIFY_AUTH_TOKEN, NETLIFY_DEMO_SITE_ID. The upstream deploy stays automatic;
+# a Fork must set HERMUSE_DEMO_DEPLOY_ENABLED=true to opt in.
 #
 # Actions are pinned by commit (tag in the trailing comment).
 name: Web deploy
@@ -51,6 +52,7 @@ jobs:
   deploy:
     name: Deploy production
     needs: build
+    if: github.repository == 'yellow-stick/hermuse-agent' || vars.HERMUSE_DEMO_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:

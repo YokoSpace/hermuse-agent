@@ -16,16 +16,15 @@
 # minor or a major is given explicitly: 0.4.0-rc.1). An explicit version must
 # be newer than every hermuse/v* tag. The build number B always goes up by one.
 #
-# 1. Preflight: gh logged in as an administrator of yellow-stick/hermuse-agent
+# 1. Preflight: gh logged in as an administrator of YokoSpace/hermuse-agent
 #    (the "Release tags" ruleset lets only administrators create hermuse/v*
 #    tags, so a workflow token cannot tag), a clean working tree, origin
 #    fetched, HEAD at origin/main, neither the tag nor the release branch on
 #    origin yet.
 # 2. Release pull request: the branch yellow-stick/release-<version> holds one
 #    commit on origin/main, `Release: Hermuse Agent <version>`: the pubspec
-#    version and, for a final version, the download file names in README.md
-#    and docs/guides/desktop.md (a release candidate leaves them on the last
-#    final release). Its body names the version, the previous tag and the
+#    version and, for a final version, any versioned download names in the
+#    user docs. Its body names the version, the previous tag and the
 #    commits since it. Auto-merge is turned on (the merge queue squashes it),
 #    then the pull request is checked every 60 s until it is merged: a failed
 #    check, a closed pull request or one out of the merge queue without being
@@ -45,7 +44,7 @@
 # or create something (commit, branch, pull request, auto-merge, tag) instead.
 set -euo pipefail
 
-REPO=yellow-stick/hermuse-agent
+REPO=YokoSpace/hermuse-agent
 PUBSPEC=apps/hermuse_app/pubspec.yaml
 DOWNLOAD_DOCS=(README.md docs/guides/desktop.md)
 POLL=60
@@ -180,11 +179,13 @@ check_admin() {
 }
 
 check_origin() {
-  local url slug
+  local url slug repo
   url=$(git remote get-url origin 2>/dev/null) || die "this checkout has no 'origin' remote"
   slug=${url%.git}
   slug=${slug#*github.com[:/]}
-  [ "$slug" = "$REPO" ] || die "origin is $url: releases are cut in $REPO"
+  slug=$(printf '%s' "$slug" | LC_ALL=C tr '[:upper:]' '[:lower:]')
+  repo=$(printf '%s' "$REPO" | LC_ALL=C tr '[:upper:]' '[:lower:]')
+  [ "$slug" = "$repo" ] || die "origin is $url: releases are cut in $REPO"
 }
 
 fetch_origin() {
@@ -216,9 +217,8 @@ show_diff() { diff -u --label "a/$3" --label "b/$3" "$1" "$2" || true; }
 # Regex-quotes a literal for sed.
 sed_literal() { printf '%s\n' "$1" | sed 's/[]\/$*.^[]/\\&/g'; }
 
-# The download names of a final release in the user docs follow the new
-# version: the names of the last final release (as README.md shows them) give
-# way to those of this one.
+# If README lists the last final release's download names, update matching
+# entries in the user docs for this release.
 bump_download_docs() { # <new metadata>
   local old_deb old_version old_appimage new_deb new_appimage new_version doc
   old_deb=$(git show "$BASE:README.md" | grep -oE 'hermuse-agent_[0-9]+\.[0-9]+\.[0-9]+-[0-9]+_amd64\.deb' | head -n 1) || true
@@ -735,4 +735,6 @@ main() {
   esac
 }
 
-main "$@"
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi

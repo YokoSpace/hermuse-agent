@@ -106,7 +106,7 @@ void main() {
     final result = await run();
 
     expect(installBody, {
-      'identifier': 'yellow-stick/hermuse-agent/hermes-plugin/hermuse',
+      'identifier': 'YokoSpace/hermuse-agent/hermes-plugin/hermuse',
       'enable': true,
       'force': false,
     });

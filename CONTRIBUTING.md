@@ -7,8 +7,9 @@ of the project and of this flow.
 
 ## Questions, bugs and ideas
 
-- Questions and help: [Discussions](https://github.com/yellow-stick/hermuse-agent/discussions).
-- Bugs and ideas: [open an issue](https://github.com/yellow-stick/hermuse-agent/issues/new/choose)
+- Questions and help: [open an issue](https://github.com/YokoSpace/hermuse-agent/issues/new/choose)
+  using the Idea form.
+- Bugs and ideas: [open an issue](https://github.com/YokoSpace/hermuse-agent/issues/new/choose)
   with the bug or idea form.
 - Security vulnerabilities: never in public, see [SECURITY.md](SECURITY.md).
 
@@ -111,6 +112,39 @@ with `gh workflow run smoke.yml --ref <branch>`, all of them or, with
 `packaging/smoke/proof_summary.py`); such a run never signs nor publishes.
 
 ## Releases
+
+### Before the first Fork publication
+
+The release workflow and helper target `YokoSpace/hermuse-agent`. Before
+publishing, enable Actions for the Fork and check that repository or
+organization policy permits the permissions declared by the workflows:
+`contents: write` for release publication and `packages: write` for the
+container workflows. Keep these grants at the workflow/job level.
+
+In **Settings → Rules → Rulesets**, confirm the `Release tags` rule restricts
+`hermuse/v*` tags to administrators; `tool/release/release.sh` checks that the
+running account is an administrator. In **Settings → Environments**, create
+the `release` environment and assign its intended required reviewer; the
+release workflow waits for that approval before publishing.
+
+The web and computer image workflows publish to GHCR on matching pushes to
+`main`, with `GITHUB_TOKEN` package-write permission. After each package's
+first successful publish, make it public so remote servers can pull without
+authentication:
+
+1. Open `YokoSpace/hermuse-agent` on GitHub and select **Packages**.
+2. Open `hermuse-web`, then **Package settings → Change visibility → Public**.
+3. Repeat for `hermuse-computer`.
+4. Confirm both package pages show **Public** before announcing the Fork's
+   server setup or release.
+
+Fork demo deployment is disabled by default. To intentionally deploy a
+Fork-owned Netlify demo, first configure that site's credentials under
+**Settings → Secrets and variables → Actions**, then set the repository
+variable `HERMUSE_DEMO_DEPLOY_ENABLED` to `true` and provide the
+`NETLIFY_AUTH_TOKEN` and `NETLIFY_DEMO_SITE_ID` secrets for that Fork-owned
+site. Otherwise, leave the variable unset; do not reuse the upstream demo's
+Netlify settings.
 
 The maintainer cuts a release with `tool/release/release.sh`, from a clean
 checkout at `origin/main`, with `gh` logged in as an administrator: only

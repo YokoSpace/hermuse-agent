@@ -131,7 +131,7 @@ mkdir -p "$RES" "$EVID/logs" "$EVID/session" "$EVID/probe"
 VERSION_JSON=$DIST/VERSION.json
 PIN_COMMIT=$(jq -er '.hermes.commit' "$VERSION_JSON") || die "VERSION.json lacks .hermes.commit"
 PLUGIN_VERSION=$(jq -er '.plugin.version' "$VERSION_JSON") || die "VERSION.json lacks .plugin.version"
-COMPUTER_IMAGE=ghcr.io/yellow-stick/hermuse-computer:$PLUGIN_VERSION
+COMPUTER_IMAGE=ghcr.io/yokospace/hermuse-computer:$PLUGIN_VERSION
 DEB_FILE=$DIST/$(jq -er '[.artifacts[].name | select(endswith(".deb"))][0]' "$VERSION_JSON")
 APPIMAGE_FILE=$DIST/$(jq -er '[.artifacts[].name | select(endswith(".AppImage"))][0]' "$VERSION_JSON")
 

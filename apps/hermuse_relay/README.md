@@ -68,7 +68,7 @@ browser storage.
 
 ### Container image
 
-`ghcr.io/yellow-stick/hermuse-web:<version>` (linux/amd64, linux/arm64) bundles
+`ghcr.io/yokospace/hermuse-web:<version>` (linux/amd64, linux/arm64) bundles
 the relay with the `jaspr build` output of `apps/hermuse_web`. `<version>` is
 the `version:` of `hermes-plugin/hermuse/plugin.yaml`: the web app ships with
 the plugin version it works with. Published by
@@ -89,7 +89,7 @@ docker run -d -p 127.0.0.1:9120:8787 --read-only --tmpfs /tmp:rw,size=16m \
   -e HERMUSE_RELAY_ADMIN_TOKEN=… \
   -e HERMUSE_RELAY_ORIGIN=https://app.hermuse.203-0-113-10.sslip.io \
   -e HERMUSE_RELAY_UPSTREAMS=https://hermuse.203-0-113-10.sslip.io \
-  ghcr.io/yellow-stick/hermuse-web:0.3.0
+  ghcr.io/yokospace/hermuse-web:0.3.0
 ```
 
 The desktop app's SSH installer runs it this way (its `web` step) behind Caddy.

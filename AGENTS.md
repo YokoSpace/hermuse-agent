@@ -57,13 +57,14 @@ Web deploy: the real web app is not hosted by Yellow Stick; each user's
 `hermuse_relay` serves it on their own server (`docs/guides/web-app-and-relay.md`).
 Netlify publishes only the read-only demo, project `hermuse-demo`
 (https://demo.hermuse.app). `.github/workflows/web-build.yml` runs `jaspr build`
-of `apps/hermuse_web` as a check, then `demo/build.sh`, and the Netlify CLI
-deploys `demo/build/web`: production from `web-deploy.yml` on push to `main`
-touching the web inputs (or on dispatch), draft alias `pr-<N>` from `web-pr.yml`
-on pull requests of this repository once ready for review; `web-queue.yml` only
-builds in the merge queue. The project has no Git builds; `netlify.toml`
-(headers, manual deploy commands) is the only site config. Secrets:
-`NETLIFY_AUTH_TOKEN`, `NETLIFY_DEMO_SITE_ID`. The product homepage is
+of `apps/hermuse_web` as a check, then `demo/build.sh`. In the upstream repo the
+Netlify CLI deploys `demo/build/web` on production pushes/dispatches and for
+ready same-repo PR previews. This Fork builds without deploying by default; set
+the repository variable `HERMUSE_DEMO_DEPLOY_ENABLED` to `true` and configure
+its own Netlify secrets to opt in. `web-queue.yml` only builds in the merge
+queue. The project has no Git builds; `netlify.toml` (headers, manual deploy
+commands) is the only site config. Secrets: `NETLIFY_AUTH_TOKEN`,
+`NETLIFY_DEMO_SITE_ID`. The product homepage is
 https://hermuse.app (`yellow-stick/hermuse-website`).
 
 Worktrees (Orca): `orca.yaml` runs `tool/orca/setup-worktree.sh` on create

@@ -73,7 +73,7 @@ Hermes' own plugin API (session token or dashboard login), with no shell on
 the server:
 
 1. `POST /api/dashboard/agent-plugins/install`
-   `{"identifier": "yellow-stick/hermuse-agent/hermes-plugin/hermuse", "enable": true, "force": false}`.
+   `{"identifier": "YokoSpace/hermuse-agent/hermes-plugin/hermuse", "enable": true, "force": false}`.
    Hermes' install scan rates the plugin **caution** because it can install
    Docker with `sudo` (see "The agent's computer"), so this first call answers
    `400` with a `detail` mentioning `caution verdict`; after the user confirms,
@@ -436,7 +436,7 @@ built-in `browser_*` tools drive the computer's Chromium), then starts the
    adds the Hermes user to the `docker` group. Never under the Hermuse Agent
    desktop app (`HERMES_DESKTOP=1`): its setup assistant installs Docker with
    the administrator's consent, and sudo is not even probed;
-2. pulls `ghcr.io/yellow-stick/hermuse-computer:0.2.0` (linux/amd64 and
+2. pulls `ghcr.io/yokospace/hermuse-computer:0.2.0` (linux/amd64 and
    linux/arm64, published by `.github/workflows/computer-image.yml`) and tags it
    `hermuse-computer:0.2.0`;
 3. builds the image locally from `computer/image/` when the pull fails.
@@ -460,7 +460,7 @@ States (`{state, detail}`), in the order they are checked:
 
 `stopped` and `running` also say where the image came from, read from Docker
 rather than from the bootstrap: `"image_source": "registry"` with
-`"image_digest": "ghcr.io/yellow-stick/hermuse-computer@sha256:…"` when it was
+`"image_digest": "ghcr.io/yokospace/hermuse-computer@sha256:…"` when it was
 pulled, `"image_source": "local"` when it was built on this host.
 
 Before every `browser_*` call the

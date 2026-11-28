@@ -1007,7 +1007,7 @@ void main() {
       expect(server.webDeploys, 1);
       expect(
         server.commands.where((command) => command.contains('docker pull')),
-        everyElement(contains('ghcr.io/yellow-stick/hermuse-web:0.3.0')),
+        everyElement(contains('ghcr.io/yokospace/hermuse-web:0.3.0')),
       );
       expect(
         server.caddyConfigurations.single,
@@ -1029,6 +1029,26 @@ void main() {
         isFalse,
       );
     });
+
+    test(
+      'not selected on rerun keeps the existing healthy web app and its URL',
+      () async {
+        final server = _Server()..webState = 'ready';
+        server.seedHealthy();
+        final events = await server
+            .install(server.installer(), bundle: _versionedBundle)
+            .toList();
+        final outcome = events
+            .whereType<RemoteInstallCompleted>()
+            .single
+            .outcome;
+
+        expect(outcome.webUrl, _webUrl);
+        expect(server.verifiedWebUrl, _webUrl);
+        expect(server.webPulls, 0);
+        expect(server.webDeploys, 0);
+      },
+    );
 
     test(
       'not selected on a fresh server adds no container, route or address',
@@ -1134,7 +1154,7 @@ void main() {
                 .having(
                   (e) => e.message,
                   'message',
-                  contains('ghcr.io/yellow-stick/hermuse-web:0.3.0'),
+                  contains('ghcr.io/yokospace/hermuse-web:0.3.0'),
                 ),
           ),
         );

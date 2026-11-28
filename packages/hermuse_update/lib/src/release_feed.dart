@@ -6,10 +6,9 @@ import 'package:http/http.dart' as http;
 import 'models.dart';
 import 'version.dart';
 
-/// The canonical releases feed (GitHub API, JSON list). Fork builds check
-/// here too: the published bytes are the canonical project's.
+/// The YokoSpace Fork's releases feed (GitHub API, JSON list).
 const updateReleasesUrl =
-    'https://api.github.com/repos/yellow-stick/hermuse-agent/releases'
+    'https://api.github.com/repos/YokoSpace/hermuse-agent/releases'
     '?per_page=100';
 
 /// How long a feed fetch may take before the check fails.
