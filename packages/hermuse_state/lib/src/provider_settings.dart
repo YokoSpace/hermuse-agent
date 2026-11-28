@@ -179,7 +179,10 @@ class ProviderSettings extends _$ProviderSettings {
         .firstOrNull;
     final key = option?.keyEnv ?? current?.credentialForProvider(provider)?.key;
     final field = current?.credentialFor(key);
-    if ((option?.authType != 'api_key' && field?.isPassword != true) ||
+    final acceptsCredential =
+        option?.authType == 'api_key' ||
+        (option?.authType == null && field?.isPassword == true);
+    if (!acceptsCredential ||
         key == null ||
         field == null ||
         !field.isPassword ||
@@ -219,7 +222,8 @@ class ProviderSettings extends _$ProviderSettings {
     });
     if (result['confirm_required'] == true) {
       throw ExpensiveModelConfirmation(
-        message: result['confirm_message'] as String? ??
+        message:
+            result['confirm_message'] as String? ??
             'This model requires confirmation.',
       );
     }

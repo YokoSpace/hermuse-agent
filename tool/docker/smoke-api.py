@@ -207,7 +207,31 @@ status, _ = dashboard_request(
 require(status == 200, f"Dashboard provider env PUT returned {status}")
 status, body = dashboard_request("/api/env")
 require(status == 200, f"Dashboard provider env verification GET returned {status}")
-require(json.loads(body)[credential_key]["is_set"], "Provider env value was not saved")
+env_rows = json.loads(body)
+credential = env_rows[credential_key]
+require(credential["is_set"], "Provider env value was not saved")
+provider_slug = credential["provider"]
+require(provider_slug, "Provider env metadata did not identify its provider")
+status, body = dashboard_request("/api/model/options?include_unconfigured=1")
+require(status == 200, f"authenticated provider options returned {status}")
+authenticated_provider = next(
+    (
+        item
+        for item in json.loads(body)["providers"]
+        if item.get("slug") == provider_slug
+    ),
+    None,
+)
+require(
+    authenticated_provider is not None
+    and authenticated_provider.get("authenticated") is True,
+    f"saved credential did not authenticate provider {provider_slug}",
+)
+require(
+    "auth_type" not in authenticated_provider
+    and "key_env" not in authenticated_provider,
+    "authenticated model row unexpectedly included auth metadata",
+)
 status, _ = dashboard_request(
     "/api/env", method="DELETE", body={"key": credential_key}
 )

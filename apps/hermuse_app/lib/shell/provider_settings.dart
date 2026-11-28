@@ -501,7 +501,8 @@ final class _ProviderSettingsSectionState
         data.credentialFor(provider.keyEnv);
     final keyEnv = data.keyEnvForProvider(provider.slug);
     final canEdit =
-        (provider.authType == 'api_key' || credential?.isPassword == true) &&
+        (provider.authType == 'api_key' ||
+            (provider.authType == null && credential?.isPassword == true)) &&
         keyEnv != null &&
         credential != null &&
         credential.isPassword &&

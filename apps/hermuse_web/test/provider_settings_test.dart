@@ -36,6 +36,16 @@ void main() {
         const ProviderSettingsPanel(instanceId: 'one', profile: 'default'),
       );
       await _until(tester, () => _shows('Acme'));
+      expect(
+        find
+            .byComponentPredicate(
+              (component) =>
+                  component is input<String> &&
+                  component.attributes?['aria-label'] == 'OAuth Only API key',
+            )
+            .evaluate(),
+        isEmpty,
+      );
 
       expect(_shows('model-only'), isTrue);
       final modelSelect =
@@ -239,6 +249,15 @@ final _data = ProviderSettingsData(
       authenticated: true,
       warning: null,
     ),
+    ProviderModelOption(
+      slug: 'oauth-only',
+      name: 'OAuth Only',
+      models: [],
+      keyEnv: 'OTHER_TOKEN',
+      authType: 'oauth',
+      authenticated: false,
+      warning: null,
+    ),
   ],
   credentials: const [
     ProviderCredential(
@@ -247,6 +266,17 @@ final _data = ProviderSettingsData(
       isPassword: true,
       provider: 'acme',
       providerLabel: 'Acme',
+      description: '',
+      url: null,
+      channelManaged: false,
+      custom: false,
+    ),
+    ProviderCredential(
+      key: 'OTHER_TOKEN',
+      isSet: false,
+      isPassword: true,
+      provider: 'oauth-only',
+      providerLabel: 'OAuth Only',
       description: '',
       url: null,
       channelManaged: false,
@@ -273,6 +303,9 @@ class _FakeProviderSettings extends ProviderSettings {
   final ProviderSettingsData data;
   final Future<void> Function(String provider, String value)? onSave;
   final Future<void> Function(String provider, String model)? onSetDefault;
+
+  @override
+  bool get canStartOAuth => true;
 
   @override
   bool get canDisconnectOAuth => true;

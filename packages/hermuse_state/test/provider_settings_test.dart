@@ -209,6 +209,7 @@ void main() {
       );
       expect(await db.readSetting('OPENAI_API_KEY'), isNull);
 
+      confirmModel = false;
       await container
           .read(providerState.notifier)
           .setDefaultModel('openai', 'gpt-test');

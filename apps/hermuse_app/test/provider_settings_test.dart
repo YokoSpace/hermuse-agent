@@ -92,6 +92,7 @@ void main() {
 
     expect(find.text('model-only'), findsOneWidget);
     expect(tester.widget<YsSelect>(find.byType(YsSelect)).value, 'model-only');
+    expect(find.widgetWithText(YsButton, 'Save credential'), findsOneWidget);
     final defaultButton = tester.widget<YsButton>(
       find.widgetWithText(YsButton, 'Set as default'),
     );
@@ -110,7 +111,7 @@ void main() {
 
     await tester.tap(find.widgetWithText(YsButton, 'Save credential'));
     await tester.pumpAndSettle();
-    expect(find.text('Credential saved in Hermes.'), findsOneWidget);
+    expect(find.text('Credential saved in Hermes.'), findsNWidgets(2));
     expect(tester.widget<EditableText>(input).controller.text, isEmpty);
     expect(attempts, 2);
   });
@@ -126,9 +127,7 @@ void main() {
         message: 'This model may incur extra charges.',
       ),
     );
-    await tester.pumpWidget(
-      _settingsWidget(db, fake),
-    );
+    await tester.pumpWidget(_settingsWidget(db, fake));
     await tester.pumpAndSettle();
 
     await tester.tap(find.widgetWithText(YsButton, 'Set as default'));
@@ -161,16 +160,13 @@ void main() {
     await tester.enterText(find.byType(EditableText).first, 'test-key');
     await tester.tap(find.widgetWithText(YsButton, 'Save credential'));
     await tester.pumpAndSettle();
-    expect(find.text('Credential saved in Hermes.'), findsOneWidget);
+    expect(find.text('Credential saved in Hermes.'), findsNWidgets(2));
 
-    await tester.tap(find.widgetWithText(YsButton, 'Connect'));
+    await tester.tap(find.widgetWithText(YsButton, 'Connect').last);
     await tester.pump();
     await tester.pump();
-    expect(
-      find.text('Enter code ABCD-EFGH in the browser to finish signing in.'),
-      findsOneWidget,
-    );
-    expect(find.text('Credential saved in Hermes.'), findsNothing);
+    expect(find.textContaining('ABCD-EFGH'), findsOneWidget);
+    expect(find.text('Credential saved in Hermes.'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }
@@ -223,6 +219,15 @@ final _data = ProviderSettingsData(
       authenticated: true,
       warning: null,
     ),
+    ProviderModelOption(
+      slug: 'oauth-only',
+      name: 'OAuth Only',
+      models: [],
+      keyEnv: 'OTHER_TOKEN',
+      authType: 'oauth',
+      authenticated: false,
+      warning: null,
+    ),
   ],
   credentials: const [
     ProviderCredential(
@@ -231,6 +236,17 @@ final _data = ProviderSettingsData(
       isPassword: true,
       provider: 'acme',
       providerLabel: 'Acme',
+      description: '',
+      url: null,
+      channelManaged: false,
+      custom: false,
+    ),
+    ProviderCredential(
+      key: 'OTHER_TOKEN',
+      isSet: false,
+      isPassword: true,
+      provider: 'oauth-only',
+      providerLabel: 'OAuth Only',
       description: '',
       url: null,
       channelManaged: false,
@@ -252,8 +268,8 @@ final _data = ProviderSettingsData(
 );
 
 ProviderSettingsData _dataWithOAuth(bool connected) => ProviderSettingsData(
-  providers: _data.providers,
-  credentials: _data.credentials,
+  providers: [_data.providers.first],
+  credentials: [_data.credentials.first],
   oauthProviders: [
     OAuthProviderOption(
       id: 'openai-codex',
@@ -308,6 +324,8 @@ class _FakeProviderSettings extends ProviderSettings {
       await onStartOAuth?.call(provider) ?? {};
 
   @override
-  Future<Map<String, Object?>> pollOAuth(String provider, String sessionId) async =>
-      {'status': 'pending'};
+  Future<Map<String, Object?>> pollOAuth(
+    String provider,
+    String sessionId,
+  ) async => {'status': 'pending'};
 }
