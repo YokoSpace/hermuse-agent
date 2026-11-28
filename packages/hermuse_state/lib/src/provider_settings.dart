@@ -106,6 +106,7 @@ final class OAuthProviderOption {
           final Map<String, Object?> status =>
             status['connected'] == true ||
                 status['authenticated'] == true ||
+                status['logged_in'] == true ||
                 status['status'] == 'connected',
           _ => false,
         },

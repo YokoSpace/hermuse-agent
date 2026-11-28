@@ -63,6 +63,7 @@ void main() {
               as DomComponent;
       expect(defaultButton.attributes?.containsKey('disabled'), isFalse);
       expect(_shows('Remove'), isTrue);
+      expect(_shows('Disconnect'), isTrue);
 
       _credentialInput().onInput!('temporary-secret');
       await tester.pump();
@@ -252,7 +253,16 @@ final _data = ProviderSettingsData(
       custom: false,
     ),
   ],
-  oauthProviders: const [],
+  oauthProviders: const [
+    OAuthProviderOption(
+      id: 'openai-codex',
+      name: 'OpenAI Codex',
+      flow: 'device_code',
+      disconnectable: true,
+      disconnectHint: null,
+      connected: true,
+    ),
+  ],
   defaultProvider: '',
   defaultModel: '',
 );
@@ -263,6 +273,9 @@ class _FakeProviderSettings extends ProviderSettings {
   final ProviderSettingsData data;
   final Future<void> Function(String provider, String value)? onSave;
   final Future<void> Function(String provider, String model)? onSetDefault;
+
+  @override
+  bool get canDisconnectOAuth => true;
 
   @override
   Future<ProviderSettingsData> build(

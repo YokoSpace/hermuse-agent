@@ -79,7 +79,7 @@ void main() {
                   'name': 'OpenAI Codex',
                   'flow': 'device_code',
                   'disconnectable': true,
-                  'status': {'connected': false},
+                  'status': {'logged_in': true},
                 },
               ],
             }),
@@ -139,7 +139,7 @@ void main() {
         (provider) => provider.id == 'openai-codex',
       );
       expect(openAiOAuth.supportsDeviceLogin, true);
-      expect(openAiOAuth.connected, false);
+      expect(openAiOAuth.connected, true);
       expect(container.read(providerState.notifier).canStartOAuth, false);
       await expectLater(
         container.read(providerState.notifier).startOAuth('openai-codex'),

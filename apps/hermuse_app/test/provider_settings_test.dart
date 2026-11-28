@@ -97,6 +97,7 @@ void main() {
     );
     expect(defaultButton.onPressed, isNotNull);
     expect(find.widgetWithText(YsButton, 'Remove'), findsOneWidget);
+    expect(find.widgetWithText(YsButton, 'Disconnect'), findsOneWidget);
     final input = find.byType(EditableText).first;
     await tester.enterText(input, 'temporary-secret');
     await tester.tap(find.widgetWithText(YsButton, 'Save credential'));
@@ -204,7 +205,16 @@ final _data = ProviderSettingsData(
       custom: false,
     ),
   ],
-  oauthProviders: const [],
+  oauthProviders: const [
+    OAuthProviderOption(
+      id: 'openai-codex',
+      name: 'OpenAI Codex',
+      flow: 'device_code',
+      disconnectable: true,
+      disconnectHint: null,
+      connected: true,
+    ),
+  ],
   defaultProvider: '',
   defaultModel: '',
 );
@@ -219,6 +229,8 @@ class _FakeProviderSettings extends ProviderSettings {
   final ProviderSettingsData data;
   final Future<void> Function(String provider, String value)? onSave;
   final Future<void> Function(String provider, String model)? onSetDefault;
+  @override
+  bool get canDisconnectOAuth => true;
 
   @override
   Future<ProviderSettingsData> build(
