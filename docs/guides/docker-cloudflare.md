@@ -246,30 +246,6 @@ docker compose run --rm --no-deps --entrypoint /bin/sh relay-data-init \
 docker compose up -d
 ```
 
-以前の Compose 構成から初めて更新する場合、旧 Relay データベースはコンテナ内の `/tmp` にあります。
-新しい構成で最初に起動する前に次のようにコピーしてください。これで既存ブラウザーが保存した
-接続先 ID を維持できます。
-
-```sh
-umask 077
-mkdir -p backups
-chmod 700 backups
-relay_container=$(docker compose ps -q relay)
-docker compose stop relay
-docker cp "$relay_container:/tmp/hermuse_relay.db" backups/relay-registry-before-volume.sqlite
-```
-
-新しいソースを取得してイメージを構築した後、Relay 用の名前付きボリュームに旧データベースを
-移してから Compose を起動します。
-
-```sh
-docker compose build relay
-docker compose run --rm --no-deps --volume "$PWD/backups:/backups:ro" \
-  --entrypoint /bin/sh relay-data-init -c \
-  'cp /backups/relay-registry-before-volume.sqlite /var/lib/hermuse-relay/hermuse_relay.db && chown 65532:65532 /var/lib/hermuse-relay /var/lib/hermuse-relay/hermuse_relay.db && chmod 700 /var/lib/hermuse-relay'
-docker compose up -d
-```
-
 ## ソースと image の更新
 
 更新は **リポジトリ更新 → イメージのビルド/取得 → 必要な場合だけ plugin 更新** の順に行います。
