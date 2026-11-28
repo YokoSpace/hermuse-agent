@@ -224,7 +224,11 @@ command の前に `-f compose.yaml -f compose.cloudflare.yaml` を付けてく�
 Git と Docker build context から除外されています。
 
 ```sh
+set -eu
+umask 077
 mkdir -p backups
+chmod 700 backups
+backup_timestamp=$(date -u +%Y%m%dT%H%M%SZ)
 docker compose stop
 docker compose run --rm --no-deps --entrypoint /bin/sh hermes \
   -c 'tar -czf - -C /opt/data .' \
