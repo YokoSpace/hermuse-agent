@@ -536,6 +536,13 @@ class _ProviderSettingsPanelState extends State<ProviderSettingsPanel> {
     try {
       await notifier.setDefaultModel(provider, model);
       if (mounted) setState(() => _message = 'Default model updated.');
+    } on ExpensiveModelConfirmation catch (error) {
+      if (mounted) {
+        setState(
+          () => _error =
+              'Open the Hermes Dashboard to confirm this model: ${error.message}',
+        );
+      }
     } catch (_) {
       if (mounted) {
         setState(() => _error = 'Could not update the default model.');

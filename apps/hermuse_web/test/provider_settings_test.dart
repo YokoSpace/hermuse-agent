@@ -125,6 +125,43 @@ void main() {
     );
     await _until(tester, () => _credentialInput().value?.isEmpty ?? true);
   });
+
+  testComponents('model confirmation directs users to the Dashboard', (
+    tester,
+  ) async {
+    final db = openMemoryDatabase();
+    final fake = _FakeProviderSettings(
+      _data,
+      onSetDefault: (_, _) async => throw const ExpensiveModelConfirmation(
+        message: 'This model may incur extra charges.',
+      ),
+    );
+    final container = _container(db, {'one:default': fake});
+    HermuseScope.debugContainer = container;
+    addTearDown(() async {
+      HermuseScope.debugContainer = null;
+      container.dispose();
+      await db.close();
+    });
+
+    tester.pumpComponent(
+      const ProviderSettingsPanel(instanceId: 'one', profile: 'default'),
+    );
+    await _until(tester, () => _shows('Acme'));
+    await tester.click(
+      find.ancestor(
+        of: find.text('Set as default'),
+        matching: find.tag('button'),
+      ),
+    );
+    await _until(
+      tester,
+      () => _shows(
+        'Open the Hermes Dashboard to confirm this model: This model may incur extra charges.',
+      ),
+    );
+    expect(_shows('Default model updated.'), isFalse);
+  });
 }
 
 ProviderContainer _container(
@@ -221,10 +258,11 @@ final _data = ProviderSettingsData(
 );
 
 class _FakeProviderSettings extends ProviderSettings {
-  _FakeProviderSettings(this.data, {this.onSave});
+  _FakeProviderSettings(this.data, {this.onSave, this.onSetDefault});
 
   final ProviderSettingsData data;
   final Future<void> Function(String provider, String value)? onSave;
+  final Future<void> Function(String provider, String model)? onSetDefault;
 
   @override
   Future<ProviderSettingsData> build(
@@ -235,5 +273,10 @@ class _FakeProviderSettings extends ProviderSettings {
   @override
   Future<void> saveCredential(String provider, String value) async {
     await onSave?.call(provider, value);
+  }
+
+  @override
+  Future<void> setDefaultModel(String provider, String model) async {
+    await onSetDefault?.call(provider, model);
   }
 }

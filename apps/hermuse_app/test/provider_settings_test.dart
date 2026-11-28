@@ -113,7 +113,54 @@ void main() {
     expect(tester.widget<EditableText>(input).controller.text, isEmpty);
     expect(attempts, 2);
   });
+
+  testWidgets('model confirmation directs the user to Hermes Dashboard', (
+    tester,
+  ) async {
+    final db = openMemoryDatabase();
+    addTearDown(db.close);
+    final fake = _FakeProviderSettings(
+      _data,
+      onSetDefault: (_, _) async => throw const ExpensiveModelConfirmation(
+        message: 'This model may incur extra charges.',
+      ),
+    );
+    await tester.pumpWidget(
+      _settingsWidget(db, fake),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(YsButton, 'Set as default'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Open the Hermes Dashboard to confirm this model: This model may incur extra charges.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Default model updated.'), findsNothing);
+  });
 }
+
+Widget _settingsWidget(HermuseDatabase db, _FakeProviderSettings fake) =>
+    _scope(
+      db,
+      {'one': fake},
+      child: MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: YsTheme(
+              palette: YsPalette.dark,
+              child: ProviderSettingsSection(
+                key: const ValueKey('one:default'),
+                instanceId: 'one',
+                profile: 'default',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
 
 ProviderScope _scope(
   HermuseDatabase db,
@@ -163,10 +210,15 @@ final _data = ProviderSettingsData(
 );
 
 class _FakeProviderSettings extends ProviderSettings {
-  _FakeProviderSettings(this.data, {this.onSave});
+  _FakeProviderSettings(
+    this.data, {
+    this.onSave,
+    this.onSetDefault,
+  });
 
   final ProviderSettingsData data;
   final Future<void> Function(String provider, String value)? onSave;
+  final Future<void> Function(String provider, String model)? onSetDefault;
 
   @override
   Future<ProviderSettingsData> build(
@@ -177,5 +229,10 @@ class _FakeProviderSettings extends ProviderSettings {
   @override
   Future<void> saveCredential(String provider, String value) async {
     await onSave?.call(provider, value);
+  }
+
+  @override
+  Future<void> setDefaultModel(String provider, String model) async {
+    await onSetDefault?.call(provider, model);
   }
 }

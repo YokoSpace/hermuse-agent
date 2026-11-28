@@ -14,6 +14,7 @@ void main() {
     () async {
       final db = openMemoryDatabase();
       var configured = false;
+      var confirmModel = false;
       var defaultProvider = '';
       var defaultModel = '';
       final requests = <http.Request>[];
@@ -90,6 +91,16 @@ void main() {
           return http.Response('{}', 200);
         }
         if (request.url.path == '/api/model/set') {
+          if (confirmModel) {
+            return http.Response(
+              jsonEncode({
+                'ok': false,
+                'confirm_required': true,
+                'confirm_message': 'This model may incur extra charges.',
+              }),
+              200,
+            );
+          }
           final body = jsonDecode(request.body) as Map<String, Object?>;
           defaultProvider = body['provider'] as String;
           defaultModel = body['model'] as String;
@@ -176,6 +187,20 @@ void main() {
         ),
         true,
       );
+      confirmModel = true;
+      await expectLater(
+        container
+            .read(providerState.notifier)
+            .setDefaultModel('openai', 'gpt-expensive'),
+        throwsA(
+          isA<ExpensiveModelConfirmation>().having(
+            (error) => error.message,
+            'message',
+            'This model may incur extra charges.',
+          ),
+        ),
+      );
+      expect(container.read(providerState).hasValue, true);
       expect(
         requests
             .where((request) => request.url.path == '/api/model/options')

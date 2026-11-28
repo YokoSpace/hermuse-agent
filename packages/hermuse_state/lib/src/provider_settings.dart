@@ -3,7 +3,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'connections.dart';
 import 'model_selection.dart';
-import 'onboarding.dart' show restClientProvider;
+import 'onboarding.dart' show ExpensiveModelConfirmation, restClientProvider;
 import 'providers.dart' show hermuseDatabaseProvider;
 
 part 'provider_settings.g.dart';
@@ -211,14 +211,21 @@ class ProviderSettings extends _$ProviderSettings {
     if (!(state.value?.providers.any((p) => p.slug == provider) ?? false)) {
       throw StateError('Unknown provider.');
     }
-    await _mutate(() async {
-      await _rest.setModel({
-        'scope': 'main',
-        'provider': provider,
-        'model': model,
-      });
-      return _loadAndInvalidateModels(refreshModels: true);
+    final result = await _rest.setModel({
+      'scope': 'main',
+      'provider': provider,
+      'model': model,
     });
+    if (result['confirm_required'] == true) {
+      throw ExpensiveModelConfirmation(
+        message: result['confirm_message'] as String? ??
+            'This model requires confirmation.',
+      );
+    }
+    if (result['ok'] == false) {
+      throw StateError('Hermes rejected the default model selection.');
+    }
+    await _mutate(() => _loadAndInvalidateModels(refreshModels: true));
   }
 
   bool get canStartOAuth => _rest.sessionToken != null;
