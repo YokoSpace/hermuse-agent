@@ -84,6 +84,9 @@ Details: [Run Hermes on your computer with the desktop app](docs/guides/desktop.
 
 ## Get started
 
+- **セルフホストサーバー向けの推奨手順:** [Docker Compose と Tailscale Serve
+  (または Cloudflare Tunnel) で導入する](docs/guides/docker-cloudflare.md)。
+  Tailscale を標準に、Relay のみを公開し、Hermes は内部 network にとどめます。
 - [Set up Hermuse with Hermes on a server](docs/guides/server.md): install
   Hermes and Hermuse over SSH from the desktop app, or connect an existing
   server's dashboard.

@@ -3,6 +3,10 @@ build/
 .flutter-plugins-dependencies
 *.iml
 *.env
+.env
+.env.*
+!.env.example
+backups/
 .idea/
 .DS_Store
 coverage/
