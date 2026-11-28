@@ -125,6 +125,9 @@ Relay と Tailscale を再作成します。通常のアプリ入口は引き続
 docker compose up -d --force-recreate relay tailscale
 ```
 
+起動後、Hermuse Agent の Settings で該当 instance の Dashboard URL に
+`HERMUSE_RELAY_DASHBOARD_ORIGIN` と同じ origin を保存し、Dashboard を開いてください。
+
 `HERMUSE_RELAY_DASHBOARD_UPSTREAM_URL` は、Relay に登録済みの upstream と完全一致させます。
 このDashboard originは指定した1つのupstreamに固定されます。Settings URLに含まれるinstance IDは
 一致確認にだけ使われ、選択cookieやqueryによるupstream切替はできません。静的ファイル・REST・
