@@ -29,15 +29,15 @@ Hermes は内部ネットワークにとどまり、ホスト側のポートは�
    chmod 600 .env
    ```
 
-2. 標準の Tailscale Serve を使う場合、`HERMUSE_RELAY_ORIGIN` を
-   `https://hermuse.<tailnet名>.ts.net` にします。Tailscale の管理画面で DNS の
+2. 標準の Tailscale Serve を使う場合、`.env.example` の `HERMUSE_RELAY_ORIGIN` は仮値です。
+   初回認証後、Tailscale Serve が示す実際の HTTPS 名に置き換えます。Tailscale の管理画面で DNS の
    MagicDNS と HTTPS certificates を有効にしてください。証明書に使う端末名と tailnet
    DNS 名が公開の Certificate Transparency log に記録される点に注意してください。
    Serve に接続できる利用者は tailnet の ACL/Grants で制限します。
 
    `HERMUSE_RELAY_ADMIN_TOKEN` と Hermes dashboard のユーザー名/パスワードには、
-   それぞれ十分に強く異なる値を設定します。`TS_AUTHKEY` は任意です。空欄なら初回起動時に
-   ログインURLが表示されます。秘密情報を commit したり、コマンド履歴に残したりしないでください。
+   それぞれ十分に強く異なる値を設定します。`TS_AUTHKEY` は任意です。秘密情報を commit したり、
+   コマンド履歴に残したりしないでください。
 
 3. Cloudflare Tunnel を選ぶ場合は、`.env` の `HERMUSE_RELAY_ORIGIN` を公開する HTTPS URL にし、
    `CLOUDFLARE_TUNNEL_TOKEN` にトークンを設定します。Tunnel の作成方法は後述の
@@ -60,9 +60,7 @@ Hermes は内部ネットワークにとどまり、ホスト側のポートは�
    からビルドします。初回ビルドには数分かかる場合があります。`hermes-init`
    が plugin を準備してから Hermes dashboard が起動します。
 
-   `TS_AUTHKEY` を空欄にした場合は `docker compose logs -f tailscale` に表示されるログインURLを開き、
-   tailnet への端末追加を承認します。認証キーを使う場合は一時端末でないキーを指定してください。
-   `TS_AUTH_ONCE=true` と永続状態 volume により、認証後の再起動では同じ端末状態が使われます。
+   Tailscale の初回認証、実際の HTTPS 名の確認と Origin の設定は次節を参照してください。
 
 ## Tailscale Serve で公開する (標準)
 
@@ -84,11 +82,25 @@ Tailscale Serve は両方が必要です。HTTPS 証明書は公開 Certificate 
 [HTTPS certificates](https://tailscale.com/docs/how-to/set-up-https-certificates) を参照してください。
 
 初回は `.env` の `TS_AUTHKEY` を空欄にして起動し、`docker compose logs -f tailscale` に
-表示されるログインURLを開いて tailnet への端末追加を承認できます。代わりに認証キーを使う場合は、
-tailnet の認証キーを環境変数に設定し、一時端末でないキーを選んでください。
-状態は `tailscale-state` 名前付き volume の `/var/lib/tailscale` に保存され、
-`TS_AUTH_ONCE=true` のため、保存済み状態がある再起動では再ログインしません。
-初回ログイン後は `https://hermuse.<tailnet名>.ts.net` を開きます。
+表示されるログインURLを開いて tailnet への端末追加を承認します。認証キーを使う場合は、
+tailnet の認証キーを設定し、一時端末でないキーを選んでください。認証後、Serve が割り当てた実際の
+HTTPS 名を次のコマンドで確認します。名前は `hermuse-1` になる場合もあります。
+
+```sh
+docker compose exec tailscale tailscale serve status
+```
+
+出力された HTTPS 名を使い、`.env` の `HERMUSE_RELAY_ORIGIN` を `https://<実際のHTTPS名>` に
+変更します (path と末尾の slash は付けません)。Relay と Tailscale は network namespace を共有するため、
+両方を再作成して Origin の変更を反映します。
+
+```sh
+docker compose up -d --force-recreate relay tailscale
+```
+
+状態は `tailscale-state` 名前付き volume の `/var/lib/tailscale` に保存されます。
+`TS_AUTH_ONCE=true` により、端末の認証期限が有効な間は再起動時に再ログインを求めません。
+端末の認証期限が切れた場合は、tailnet で再認証してください。
 [Docker configuration parameters](https://tailscale.com/docs/features/containers/docker/docker-params)
 と[userspace networking](https://tailscale.com/docs/concepts/userspace-networking) を参照してください。
 
@@ -119,7 +131,8 @@ http://relay:8787
 ホスト側に公開したりしないでください。
 
 Cloudflare のプロキシは WebSocket をサポートします。Cloudflare 側で既定の設定を変更した
-場合は **Network → WebSockets** が有効か確認してください。チャットは同じ公開ホスト名を使います。
+場合は **Network → WebSockets** が有効か確認してください。
+チャット接続にも同じ公開ホスト名を使います。
 [Cloudflare WebSocket documentation](https://developers.cloudflare.com/network/websockets/) を参照してください。
 
 Cloudflare Access を使う場合は、公開するアプリのホスト名に **Self-hosted** Access
