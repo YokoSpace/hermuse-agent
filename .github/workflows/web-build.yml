@@ -1,9 +1,8 @@
-# Static builds of the web app (apps/hermuse_web). `jaspr build` checks that the
-# web app every user's relay serves still builds; nothing publishes it. Then
-# demo/build.sh builds the read-only demo (HERMUSE_DEMO=true) into
-# demo/build/web, uploaded as the `demo` artifact of the calling run. Their
-# analysis and tests run in the checks of every pull request and merge group
-# (ci.yml, build.yml).
+# Static builds of the web app (apps/hermuse_web). Workspace analysis runs in
+# CI; the root `test:dart` excludes this package, so its tests run here before
+# `jaspr build`. Nothing publishes the web app. Then demo/build.sh builds the
+# read-only demo (HERMUSE_DEMO=true) into demo/build/web, uploaded as the `demo`
+# artifact of the calling run.
 #
 # Callers (workflow_call only): web-pr.yml (pull requests, then a demo
 # preview), web-queue.yml (merge groups, build only), web-deploy.yml (the demo
@@ -41,6 +40,9 @@ jobs:
           echo "$RUNNER_TEMP/flutter/bin" >>"$GITHUB_PATH"
           echo "$HOME/.pub-cache/bin" >>"$GITHUB_PATH"
       - run: flutter pub get --enforce-lockfile
+      - name: Web app tests
+        run: dart test
+        working-directory: apps/hermuse_web
       - run: dart pub global activate jaspr_cli "$JASPR_CLI_VERSION"
       - name: Web app (served by relays)
         run: jaspr build

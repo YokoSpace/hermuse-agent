@@ -152,13 +152,13 @@ to a Hermes instance you already run, for example on a server.
 
 ## Development
 
-A Dart pub workspace (Melos 8.9) with two apps sharing the same state and
+A Dart pub workspace (Melos 8.9.0) with two apps sharing the same state and
 design tokens.
 
 | Surface | Stack | Platforms |
 | --- | --- | --- |
-| `apps/hermuse_app` | Flutter 3.47 | iOS, Android, macOS, Windows, Linux |
-| `apps/hermuse_web` | Jaspr 0.23 (static pre-render + `@client` hydration) | Web (real DOM, PWA) |
+| `apps/hermuse_app` | Flutter 3.47.5 (Dart 3.13.4) | iOS, Android, macOS, Windows, Linux |
+| `apps/hermuse_web` | Jaspr 0.23.5 (static pre-render + `@client` hydration) | Web (real DOM, PWA) |
 
 ```
 pubspec.yaml               pub workspace + Melos scripts
@@ -183,12 +183,20 @@ demo/                      read-only web demo with fictional content (demo.hermu
 
 ### Setup
 
+Use Flutter 3.47.5 from `tool/release/toolchain.lock.json`; its SHA-256 is
+verified by the CI web build. The workspace requires Dart `^3.13.0`.
+
 ```bash
-dart pub global activate melos
-flutter pub get          # resolves the whole workspace
+dart pub global activate melos 8.9.0
+dart pub global activate jaspr_cli 0.23.5
+flutter pub get --enforce-lockfile
 melos run analyze
 melos run test
+(cd apps/hermuse_web && dart test)
 ```
+
+`melos run test` covers the Dart and Flutter packages; run the Web package tests
+separately because the root `test:dart` script excludes `hermuse_web`.
 
 ### Running
 

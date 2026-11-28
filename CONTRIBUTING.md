@@ -20,8 +20,9 @@ of the project and of this flow.
    clone.
 2. **Draft while you work.** A draft pull request runs no CI.
 3. **Ready for review.** Marking it ready runs the checks (analysis, format,
-   Dart and Flutter tests, plugin tests against the pinned Hermes Agent, lint
-   of the workflows and release scripts), builds the Linux, macOS and Windows
+   Dart and Flutter tests, Web tests and Jaspr build for web changes, plugin
+   tests against the pinned Hermes Agent, lint of the workflows and release
+   scripts), builds the Linux, macOS and Windows
    packages and the web app, then installs and starts the Linux packages in
    Ubuntu 24.04, Ubuntu 26.04 and Debian 13 containers (the compat smoke
    legs). A pull request that only changes documentation builds nothing; each
@@ -55,8 +56,8 @@ ran ([Validation per area](AGENTS.md#validation-per-area)):
 
 - Dart/Flutter: `melos run analyze` and the package's tests
   (`melos run test:dart`, `melos run test:flutter`);
-- Web: also `jaspr build` in `apps/hermuse_web`, and `demo/build.sh` when the
-  chat shell, the app scope or `demo/` changes;
+- Web: `dart test` and `jaspr build` in `apps/hermuse_web`; run `demo/build.sh`
+  too when the chat shell, the app scope or `demo/` changes;
 - Plugin: `pytest tests/ -q` in `hermes-plugin/hermuse`, then
   `plugin_assets_test.dart` after `dart run tool/sync_plugin_assets.dart` in
   `apps/hermuse_app`;
