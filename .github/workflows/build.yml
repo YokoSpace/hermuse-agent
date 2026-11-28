@@ -370,6 +370,11 @@ jobs:
           ref: ${{ needs.metadata.outputs.commit }}
           persist-credentials: false
 
+      - name: Test release origin with macOS system Bash
+        run: |
+          /bin/bash --version | head -n 1
+          /bin/bash tool/release/test_release_origin.sh
+
       - name: Xcode and the Flutter SDK from toolchain.lock.json
         run: |
           set -euo pipefail

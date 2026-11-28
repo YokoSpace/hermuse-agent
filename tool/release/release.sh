@@ -179,11 +179,13 @@ check_admin() {
 }
 
 check_origin() {
-  local url slug
+  local url slug repo
   url=$(git remote get-url origin 2>/dev/null) || die "this checkout has no 'origin' remote"
   slug=${url%.git}
   slug=${slug#*github.com[:/]}
-  [ "${slug,,}" = "${REPO,,}" ] || die "origin is $url: releases are cut in $REPO"
+  slug=$(printf '%s' "$slug" | LC_ALL=C tr '[:upper:]' '[:lower:]')
+  repo=$(printf '%s' "$REPO" | LC_ALL=C tr '[:upper:]' '[:lower:]')
+  [ "$slug" = "$repo" ] || die "origin is $url: releases are cut in $REPO"
 }
 
 fetch_origin() {
