@@ -1,0 +1,19 @@
+services:
+  tailscale:
+    profiles:
+      - cloudflare-disabled
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6
+    command:
+      - tunnel
+      - --no-autoupdate
+      - run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?Cloudflare Tunnel token を .env に設定してください}
+    restart: unless-stopped
+    depends_on:
+      relay:
+        condition: service_started
+    networks:
+      - edge

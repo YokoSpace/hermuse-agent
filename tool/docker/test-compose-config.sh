@@ -13,22 +13,38 @@ export HERMUSE_WEB_IMAGE=hermuse-web:compose-test
 export HERMES_DATA_VOLUME=hermuse-compose-test-data
 export HERMUSE_RELAY_ORIGIN=https://app.example.invalid
 export HERMUSE_RELAY_ADMIN_TOKEN=compose-test-only
-export CLOUDFLARE_TUNNEL_TOKEN=compose-test-only
 export HERMES_DASHBOARD_BASIC_AUTH_USERNAME=compose-test
 export HERMES_DASHBOARD_BASIC_AUTH_PASSWORD=compose-test-only
+unset TS_AUTHKEY CLOUDFLARE_TUNNEL_TOKEN
 
 docker compose --env-file /dev/null -f compose.yaml config --format json > "$temporary/default.json"
-docker compose --env-file /dev/null -f compose.yaml -f compose.agent-computer.yaml \
-  config --format json > "$temporary/computer.json"
+if docker compose --env-file /dev/null -f compose.yaml -f compose.cloudflare.yaml \
+  config --format json > "$temporary/cloudflare-missing-token.json" 2>&1; then
+  echo 'Cloudflare Compose must require its Tunnel token' >&2
+  exit 1
+fi
+rg -Fq 'Cloudflare Tunnel token を .env に設定してください' "$temporary/cloudflare-missing-token.json"
+CLOUDFLARE_TUNNEL_TOKEN=compose-test-only \
+  docker compose --env-file /dev/null -f compose.yaml -f compose.cloudflare.yaml \
+  config --format json > "$temporary/cloudflare.json"
+CLOUDFLARE_TUNNEL_TOKEN=compose-test-only \
+  docker compose --profile cloudflare-disabled --env-file /dev/null \
+  -f compose.yaml -f compose.cloudflare.yaml config --format json \
+  > "$temporary/cloudflare-profile.json"
 
-python3 - "$temporary/default.json" "$temporary/computer.json" <<'PY'
+python3 - "$temporary/default.json" "$temporary/cloudflare.json" \
+  "$temporary/cloudflare-profile.json" <<'PY'
 import json
 import sys
 
-with open(sys.argv[1], encoding="utf-8") as file:
-    default = json.load(file)
-with open(sys.argv[2], encoding="utf-8") as file:
-    computer = json.load(file)
+def load(path):
+    with open(path, encoding="utf-8") as file:
+        return json.load(file)
+
+
+default = load(sys.argv[1])
+cloudflare = load(sys.argv[2])
+cloudflare_profile = load(sys.argv[3])
 
 
 def networks(service):
@@ -41,26 +57,60 @@ def targets(service):
 
 
 services = default["services"]
-assert {"hermes-init", "hermes", "relay", "cloudflared"} <= services.keys()
+assert {"hermes-init", "hermes", "relay", "tailscale"} <= services.keys()
+assert "cloudflared" not in services
+assert "profiles" not in services["tailscale"]
 assert services["hermes-init"]["image"] == services["hermes"]["image"]
 assert services["hermes"].get("build")
 assert networks(services["hermes"]) == {"backend"}
 assert networks(services["relay"]) == {"edge", "backend"}
-assert networks(services["cloudflared"]) == {"edge"}
 assert services["relay"]["environment"]["HERMUSE_RELAY_UPSTREAMS"] == "http://hermes:9119"
 assert any(v.get("type") == "volume" and v.get("target") == "/opt/data"
            for v in services["hermes"]["volumes"])
 assert all(not service.get("ports") for service in services.values())
 assert not any("/var/run/docker.sock" in targets(service)
                for service in services.values())
-assert services["cloudflared"]["image"] == (
+assert services["tailscale"]["environment"].get("TS_AUTHKEY", "") == ""
+assert services["tailscale"]["environment"]["TS_AUTH_ONCE"] == "true"
+assert services["tailscale"]["environment"]["TS_USERSPACE"] == "true"
+assert services["tailscale"]["environment"]["TS_SERVE_CONFIG"] == "/config/serve.json"
+assert services["tailscale"]["network_mode"] == "service:relay"
+assert not networks(services["tailscale"])
+assert any(v.get("type") == "volume" and v.get("target") == "/var/lib/tailscale"
+           for v in services["tailscale"]["volumes"])
+assert any(v.get("type") == "bind" and v.get("target") == "/config"
+           and v.get("read_only") for v in services["tailscale"]["volumes"])
+assert services["tailscale"]["image"] == (
+    "tailscale/tailscale:v1.104.7@sha256:"
+    "72c1e19e0aedca96b8533bbb0b4368564410ff20b17e53b804eb6c1f04a31be4"
+)
+assert all("CLOUDFLARE_TUNNEL_TOKEN" not in service.get("environment", {})
+           for service in services.values())
+
+cloudflare_services = cloudflare["services"]
+assert {"hermes-init", "hermes", "relay", "cloudflared"} <= cloudflare_services.keys()
+assert "tailscale" not in cloudflare_services
+assert networks(cloudflare_services["cloudflared"]) == {"edge"}
+assert cloudflare_services["cloudflared"]["environment"]["TUNNEL_TOKEN"] == "compose-test-only"
+assert all(not service.get("ports") for service in cloudflare_services.values())
+assert not any("/var/run/docker.sock" in targets(service)
+               for service in cloudflare_services.values())
+assert cloudflare_services["cloudflared"]["image"] == (
     "cloudflare/cloudflared:2026.11.2@sha256:"
     "55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6"
 )
 
-computer_services = computer["services"]
-assert "/var/run/docker.sock" in targets(computer_services["hermes"])
-assert "/var/run/docker.sock" not in targets(computer_services["relay"])
+cloudflare_profile_services = cloudflare_profile["services"]
+assert cloudflare_profile_services["tailscale"]["profiles"] == ["cloudflare-disabled"]
+assert cloudflare_profile_services["tailscale"]["environment"].get("TS_AUTHKEY", "") == ""
+
+with open("tool/docker/tailscale/serve.json", encoding="utf-8") as file:
+    serve = json.load(file)
+assert serve["TCP"]["443"]["HTTPS"] is True
+assert serve["Web"]["${TS_CERT_DOMAIN}:443"]["Handlers"]["/"]["Proxy"] == (
+    "http://127.0.0.1:8787"
+)
+assert "AllowFunnel" not in serve
 
 with open(".dockerignore", encoding="utf-8") as file:
     dockerignore = {line.strip() for line in file}
@@ -74,4 +124,4 @@ if git check-ignore -q .env.example; then
   exit 1
 fi
 
-echo 'Compose topology and credential ignore rules: PASS'
+echo 'Compose tunnel modes, network boundaries, Serve config, and credential ignore rules: PASS'

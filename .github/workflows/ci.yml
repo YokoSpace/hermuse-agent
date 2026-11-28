@@ -147,7 +147,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
 
-      - name: Validate plugin bootstrap and Compose topology
+      - name: Validate plugin bootstrap and tunnel-mode Compose topology
         run: |
           set -euo pipefail
           docker compose version

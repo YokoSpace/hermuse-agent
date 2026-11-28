@@ -1,4 +1,0 @@
-services:
-  hermes:
-    volumes:
-      - ${DOCKER_SOCKET_PATH:-/var/run/docker.sock}:/var/run/docker.sock

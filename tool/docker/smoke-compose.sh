@@ -6,14 +6,15 @@ cd "$root"
 COMPOSE_PROJECT_NAME="hermuse-smoke-$(date +%s)-$$"
 export COMPOSE_PROJECT_NAME
 export HERMES_DATA_VOLUME="${COMPOSE_PROJECT_NAME}-data"
+export TAILSCALE_STATE_VOLUME="${COMPOSE_PROJECT_NAME}-tailscale-state"
 export HERMES_REVISION=130b8f2c5dbca93a81aa396dd2ba44420d78f6f0
 export HERMES_IMAGE="${COMPOSE_PROJECT_NAME}-hermes:local"
 export HERMUSE_WEB_IMAGE="${COMPOSE_PROJECT_NAME}-web:local"
 export HERMUSE_RELAY_ORIGIN=https://app.example.invalid
 export HERMUSE_RELAY_ADMIN_TOKEN=smoke-only-admin-token
-export CLOUDFLARE_TUNNEL_TOKEN=smoke-only-not-used
 export HERMES_DASHBOARD_BASIC_AUTH_USERNAME=smoke-user
 export HERMES_DASHBOARD_BASIC_AUTH_PASSWORD=smoke-only-password
+unset TS_AUTHKEY CLOUDFLARE_TUNNEL_TOKEN
 
 compose() {
   docker compose -f compose.yaml "$@"
@@ -22,20 +23,19 @@ compose() {
 cleanup() {
   compose down --remove-orphans >/dev/null 2>&1 || true
   docker volume rm "$HERMES_DATA_VOLUME" >/dev/null 2>&1 || true
+  docker volume rm "$TAILSCALE_STATE_VOLUME" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT HUP INT TERM
 
 compose config --quiet
 echo 'compose config: PASS'
-docker compose -f compose.yaml -f compose.agent-computer.yaml config --format json |
-  python3 -c 'import json,sys; s=json.load(sys.stdin)["services"]; sockets=lambda n:[v for v in s[n].get("volumes",[]) if v.get("target")=="/var/run/docker.sock"]; assert len(sockets("hermes")) == 1 and not sockets("relay")'
-echo 'agent-computer override: Docker socket mounted only to Hermes'
 if docker image inspect "$HERMES_IMAGE" >/dev/null 2>&1; then
   echo "expected unused Hermes image tag before first up: $HERMES_IMAGE" >&2
   exit 1
 fi
 echo 'Hermes image tag is absent before first up'
-compose up -d --build --scale cloudflared=0
+compose up -d --build --scale tailscale=0
+echo 'Tailscale disabled for offline API smoke'
 
 container=$(compose ps -q hermes)
 attempt=0
