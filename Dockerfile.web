@@ -1,0 +1,53 @@
+# syntax=docker/dockerfile:1.7
+FROM --platform=linux/amd64 debian:bookworm-slim@sha256:3783cc01769c7b2b1b83a5c5ad96c815348e28ed7da68e2e3687004faa906251 AS build
+
+ARG TARGETARCH
+ARG JASPR_CLI_VERSION=0.23.5
+ENV FLUTTER_SUPPRESS_ANALYTICS=true \
+    CI=true \
+    PATH=/opt/flutter/bin:/root/.pub-cache/bin:${PATH}
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      bash ca-certificates clang cmake curl git g++ gcc libstdc++-12-dev make ninja-build \
+      pkg-config python3 unzip xz-utils zlib1g-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY tool/release/toolchain.lock.json /tmp/toolchain.lock.json
+RUN set -eu; \
+    flutter_url="$(python3 -c 'import json; print(json.load(open("/tmp/toolchain.lock.json"))["flutter"]["url"])')"; \
+    flutter_sha="$(python3 -c 'import json; print(json.load(open("/tmp/toolchain.lock.json"))["flutter"]["sha256"])')"; \
+    curl -fsSL --proto '=https' --retry 3 -o /tmp/flutter.tar.xz "$flutter_url"; \
+    echo "$flutter_sha  /tmp/flutter.tar.xz" | sha256sum -c -; \
+    mkdir -p /opt; tar --no-same-owner -xJf /tmp/flutter.tar.xz -C /opt; \
+    rm /tmp/flutter.tar.xz; \
+    flutter config --no-analytics --no-cli-animations
+
+WORKDIR /workspace
+COPY . .
+RUN flutter pub get --enforce-lockfile \
+    && dart pub global activate jaspr_cli "$JASPR_CLI_VERSION" \
+    && (cd apps/hermuse_web && jaspr build)
+
+RUN set -eu; \
+    case "$TARGETARCH" in \
+      amd64) dart_arch=x64 ;; \
+      arm64) dart_arch=arm64 ;; \
+      *) echo "Unsupported TARGETARCH=$TARGETARCH (expected amd64 or arm64)" >&2; exit 1 ;; \
+    esac; \
+    cd apps/hermuse_relay; \
+    dart build cli -t bin/server.dart --target-os linux --target-arch "$dart_arch" -o /tmp/relay-output
+
+FROM debian:bookworm-slim@sha256:3783cc01769c7b2b1b83a5c5ad96c815348e28ed7da68e2e3687004faa906251
+
+COPY --from=build /tmp/relay-output/bundle/ /opt/hermuse-relay/
+COPY --from=build /workspace/apps/hermuse_web/build/jaspr/ /opt/hermuse-relay/web/
+COPY --from=gcr.io/distroless/static-debian12@sha256:d75cdd72874d4790092fcb1b058493ecf6bb5bf2b2b897045b00ff01d91843f2 \
+    /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+
+ENV HERMUSE_RELAY_STATIC_DIR=/opt/hermuse-relay/web \
+    HERMUSE_RELAY_DB=/tmp/hermuse_relay.db \
+    HERMUSE_RELAY_PORT=8787
+
+EXPOSE 8787
+USER 65532:65532
+ENTRYPOINT ["/opt/hermuse-relay/bin/server"]

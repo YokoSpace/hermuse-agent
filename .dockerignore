@@ -1,0 +1,14 @@
+.git
+.dart_tool
+**/.dart_tool
+**/build
+**/coverage
+**/__pycache__
+**/.pytest_cache
+.env
+.env.*
+!.env.example
+.idea
+.vscode
+.orca
+*.iml

@@ -84,6 +84,10 @@ Details: [Run Hermes on your computer with the desktop app](docs/guides/desktop.
 
 ## Get started
 
+- **Recommended for a self-hosted server:** [Run Hermes, Hermuse and the web
+  app with Docker Compose and Cloudflare Tunnel](docs/guides/docker-cloudflare.md).
+  The Tunnel publishes the Relay only; Hermes stays on the internal Compose
+  network.
 - [Set up Hermuse with Hermes on a server](docs/guides/server.md): install
   Hermes and Hermuse over SSH from the desktop app, or connect an existing
   server's dashboard.

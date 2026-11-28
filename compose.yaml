@@ -1,0 +1,85 @@
+name: ${COMPOSE_PROJECT_NAME:-hermuse}
+
+services:
+  hermes-init:
+    image: ${HERMES_IMAGE:-hermuse-hermes-agent:130b8f2}
+    command: ["sh", "/opt/hermuse-bootstrap/bootstrap-hermes-plugin.sh"]
+    restart: "no"
+    volumes:
+      - hermes-data:/opt/data
+      - ./hermes-plugin/hermuse:/opt/hermuse-plugin:ro
+      - ./tool/docker/bootstrap-hermes-plugin.sh:/opt/hermuse-bootstrap/bootstrap-hermes-plugin.sh:ro
+
+  hermes:
+    image: ${HERMES_IMAGE:-hermuse-hermes-agent:130b8f2}
+    build:
+      context: https://github.com/NousResearch/hermes-agent.git#${HERMES_REVISION:-130b8f2c5dbca93a81aa396dd2ba44420d78f6f0}
+      args:
+        HERMES_GIT_SHA: ${HERMES_REVISION:-130b8f2c5dbca93a81aa396dd2ba44420d78f6f0}
+    command: ["sleep", "infinity"]
+    restart: unless-stopped
+    environment:
+      HERMES_HOME: /opt/data
+      HERMES_DASHBOARD: "true"
+      HERMES_DASHBOARD_HOST: 0.0.0.0
+      HERMES_DASHBOARD_PORT: "9119"
+      HERMES_DASHBOARD_BASIC_AUTH_USERNAME: ${HERMES_DASHBOARD_BASIC_AUTH_USERNAME:?Set dashboard username in .env}
+      HERMES_DASHBOARD_BASIC_AUTH_PASSWORD: ${HERMES_DASHBOARD_BASIC_AUTH_PASSWORD:?Set dashboard password in .env}
+    volumes:
+      - hermes-data:/opt/data
+    networks:
+      - backend
+    depends_on:
+      hermes-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9119/api/status', timeout=3).read()"
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 90s
+
+  relay:
+    image: ${HERMUSE_WEB_IMAGE:-hermuse-web:local}
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    restart: unless-stopped
+    environment:
+      HERMUSE_RELAY_ADMIN_TOKEN: ${HERMUSE_RELAY_ADMIN_TOKEN:?Set relay admin token in .env}
+      HERMUSE_RELAY_ORIGIN: ${HERMUSE_RELAY_ORIGIN:?Set public app origin in .env}
+      HERMUSE_RELAY_UPSTREAMS: http://hermes:9119
+      HERMUSE_RELAY_DB: /tmp/hermuse_relay.db
+    depends_on:
+      hermes:
+        condition: service_healthy
+    networks:
+      - edge
+      - backend
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    command:
+      - tunnel
+      - --no-autoupdate
+      - run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?Set remotely-managed Tunnel token in .env}
+    restart: unless-stopped
+    depends_on:
+      relay:
+        condition: service_started
+    networks:
+      - edge
+
+networks:
+  edge:
+  backend:
+
+volumes:
+  hermes-data:
+    name: ${HERMES_DATA_VOLUME:-hermuse-hermes-data}
