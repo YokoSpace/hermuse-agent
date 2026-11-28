@@ -11,6 +11,7 @@ export HERMES_REVISION=130b8f2c5dbca93a81aa396dd2ba44420d78f6f0
 export HERMES_IMAGE=hermuse-hermes-agent:compose-test
 export HERMUSE_WEB_IMAGE=hermuse-web:compose-test
 export HERMES_DATA_VOLUME=hermuse-compose-test-data
+export HERMUSE_RELAY_DB_VOLUME=hermuse-compose-test-relay-db
 export HERMUSE_RELAY_ORIGIN=https://app.example.invalid
 export HERMUSE_RELAY_ADMIN_TOKEN=compose-test-only
 export HERMES_DASHBOARD_BASIC_AUTH_USERNAME=compose-test
@@ -57,14 +58,29 @@ def targets(service):
 
 
 services = default["services"]
-assert {"hermes-init", "hermes", "relay", "tailscale"} <= services.keys()
+assert {"hermes-init", "hermes", "relay-data-init", "relay", "tailscale"} <= services.keys()
 assert "cloudflared" not in services
 assert "profiles" not in services["tailscale"]
 assert services["hermes-init"]["image"] == services["hermes"]["image"]
 assert services["hermes"].get("build")
+assert services["hermes"]["environment"]["HERMES_GATEWAY_BOOTSTRAP_STATE"] == "running"
 assert networks(services["hermes"]) == {"backend"}
 assert networks(services["relay"]) == {"edge", "backend"}
 assert services["relay"]["environment"]["HERMUSE_RELAY_UPSTREAMS"] == "http://hermes:9119"
+assert services["relay"]["environment"]["HERMUSE_RELAY_DB"] == (
+    "/var/lib/hermuse-relay/hermuse_relay.db"
+)
+relay_data_init = services["relay-data-init"]
+assert relay_data_init["user"] == "0:0"
+assert relay_data_init["network_mode"] == "none"
+assert any(v.get("type") == "volume" and v.get("target") == "/var/lib/hermuse-relay"
+           for v in relay_data_init["volumes"])
+assert any(v.get("type") == "volume" and v.get("target") == "/var/lib/hermuse-relay"
+           for v in services["relay"]["volumes"])
+assert services["relay"]["depends_on"]["relay-data-init"]["condition"] == (
+    "service_completed_successfully"
+)
+assert default["volumes"]["relay-db"]["name"] == "hermuse-compose-test-relay-db"
 assert any(v.get("type") == "volume" and v.get("target") == "/opt/data"
            for v in services["hermes"]["volumes"])
 assert all(not service.get("ports") for service in services.values())
@@ -88,7 +104,7 @@ assert all("CLOUDFLARE_TUNNEL_TOKEN" not in service.get("environment", {})
            for service in services.values())
 
 cloudflare_services = cloudflare["services"]
-assert {"hermes-init", "hermes", "relay", "cloudflared"} <= cloudflare_services.keys()
+assert {"hermes-init", "hermes", "relay-data-init", "relay", "cloudflared"} <= cloudflare_services.keys()
 assert "tailscale" not in cloudflare_services
 assert networks(cloudflare_services["cloudflared"]) == {"edge"}
 assert cloudflare_services["cloudflared"]["environment"]["TUNNEL_TOKEN"] == "compose-test-only"

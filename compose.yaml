@@ -21,6 +21,7 @@ services:
     environment:
       HERMES_HOME: /opt/data
       HERMES_DASHBOARD: "true"
+      HERMES_GATEWAY_BOOTSTRAP_STATE: "running"
       HERMES_DASHBOARD_HOST: 0.0.0.0
       HERMES_DASHBOARD_PORT: "9119"
       HERMES_DASHBOARD_BASIC_AUTH_USERNAME: ${HERMES_DASHBOARD_BASIC_AUTH_USERNAME:?Set dashboard username in .env}

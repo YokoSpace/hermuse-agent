@@ -185,6 +185,9 @@ Hermes はプロファイル、provider/plugin 設定と Hermuse data を `/opt/
 以下に保存します。名前付き volume の既定名は `hermuse-hermes-data` (`HERMES_DATA_VOLUME`)
 です。固定した upstream image は再起動時に保存済み profile state から gateway service
 を調整します。dashboard と gateway は Hermes container 内で supervise されます。
+新規 volume では pinned Hermes の `HERMES_GATEWAY_BOOTSTRAP_STATE=running` 契約により
+gateway scheduler を初回起動します。既存の `gateway_state.json` があれば変更しないため、
+利用者が停止した gateway は停止状態のままです。
 upstream entrypoint を置き換えたり Compose `init: true` を指定したりしないでください。
 
 Relay DB は `HERMUSE_RELAY_DB_VOLUME` の named volume に保存されます。初期化サービスが
