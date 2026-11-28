@@ -166,13 +166,18 @@ Handler buildDashboardHandler({
       'Dashboard upstream $upstreamUrl is not registered; refusing to start.',
     );
   }
+  final upstreamId = upstream.id;
   final httpClient = client ?? http.Client();
   return (Request request) async {
+    final registeredUpstream = registry.byId(upstreamId);
+    if (registeredUpstream == null) {
+      return _json(404, {'error': 'unknown upstream'});
+    }
     final query = Map<String, List<String>>.of(request.url.queryParametersAll);
     final requestedInstances = query.remove('instance');
     if (requestedInstances != null) {
       if (requestedInstances.length != 1 ||
-          requestedInstances.single != upstream.id) {
+          requestedInstances.single != upstreamId) {
         return _json(403, {
           'error': 'Dashboard origin is bound to another instance',
         });
@@ -197,7 +202,7 @@ Handler buildDashboardHandler({
       config,
       jar,
       httpClient,
-      upstream,
+      registeredUpstream,
       path,
       expectedOrigin: origin,
       dashboardOrigin: origin,
