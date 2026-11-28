@@ -104,6 +104,45 @@ docker compose up -d --force-recreate relay tailscale
 [Docker configuration parameters](https://tailscale.com/docs/features/containers/docker/docker-params)
 と[userspace networking](https://tailscale.com/docs/concepts/userspace-networking) を参照してください。
 
+### Tailscale 経由で Hermes Dashboard を開く (任意)
+
+標準では専用 listener は起動せず、Dashboard 用 HTTPS ポートも設定されません。
+有効にする場合は `.env` の次の値を設定します。`<実際のHTTPS名>` は先ほどの
+`tailscale serve status` で確認した名前です。
+
+```dotenv
+HERMUSE_RELAY_DASHBOARD_PORT=8788
+HERMUSE_RELAY_DASHBOARD_ORIGIN=https://<実際のHTTPS名>:8443
+TS_SERVE_CONFIG=/config/serve-dashboard.json
+```
+
+Relay と Tailscale を再作成します。通常のアプリ入口は引き続き HTTPS 443 から
+`relay:8787`、Dashboard 専用入口は HTTPS 8443 から Relay 内部の `8788` へ転送されます。
+ホスト側のポート公開はありません。
+
+```sh
+docker compose up -d --force-recreate relay tailscale
+```
+
+Hermuse Agent の Settings で該当 instance の Dashboard URL に
+`HERMUSE_RELAY_DASHBOARD_ORIGIN` と同じ origin を保存し、Dashboard を開きます。
+登録した instance をクエリで選んだ後は、静的ファイル・REST・WebSocket・redirect を
+root path のまま中継します。HTML の書き換えや別 proxy は不要です。Dashboard 側の
+Hermes 認証は引き続き必要です。ポート 8443 も Serve の HTTPS です。公式 CLI は
+`tailscale serve --https=8443 <target>` 形式をサポートします。
+
+無効にするには `.env` の `HERMUSE_RELAY_DASHBOARD_PORT` と
+`HERMUSE_RELAY_DASHBOARD_ORIGIN` を空にし、`TS_SERVE_CONFIG` を既定の
+`/config/serve.json` に戻します。Serve の追加 endpoint も削除します。
+
+```sh
+docker compose exec tailscale tailscale serve --https=8443 off
+docker compose up -d --force-recreate relay tailscale
+```
+
+追加の HTTPS endpoint は tailnet 内だけで利用できます。HTTPS 証明書の有効化と
+tailnet ACL/Grants の許可範囲は通常の Serve endpoint と同じです。
+
 ## Cloudflare Tunnel を選ぶ
 
 Cloudflare に切り替えるときは、先に標準構成を停止します。`.env` の
@@ -123,6 +162,28 @@ Cloudflare の管理画面で **Networking → Tunnels** を開き、対象 Tunn
 
 ```text
 http://relay:8787
+```
+
+### Cloudflare Tunnel 経由で Hermes Dashboard を開く (任意)
+
+`.env` に Dashboard の内部 listener port `8788` と、Cloudflare 側で公開する別 hostname
+の HTTPS origin を設定します。通常のアプリ origin は変更しません。
+
+```dotenv
+HERMUSE_RELAY_DASHBOARD_PORT=8788
+HERMUSE_RELAY_DASHBOARD_ORIGIN=https://dashboard.example.com
+```
+
+Cloudflare の同じ Tunnel で **Networking → Tunnels → Routes → Add route → Published application**
+を選び、追加 hostname `dashboard.example.com` を service URL `http://relay:8788` に割り当てます。
+この hostname にも必要な Access application/policy を設定してください。`relay:8788` は Docker
+内部だけで、ホストポートは公開しません。
+
+Hermuse Agent の Settings で該当 instance の Dashboard URL に上記 origin を保存し、Dashboard を開きます。
+利用を終えたら Cloudflare の追加 route を削除し、`.env` の両 Dashboard 変数を空にして Relay を再作成します。
+
+```sh
+docker compose -f compose.yaml -f compose.cloudflare.yaml up -d --force-recreate relay
 ```
 
 `cloudflared` と Relay は `edge` ネットワークを共有します。Hermes は Relay とだけ `backend`
@@ -165,19 +226,18 @@ Relay が Docker 内の名前を解決します。入力を求められたら `.
 ユーザー名/パスワードでサインインします。
 
 Hermes dashboard は backend network 内で `0.0.0.0` に bind するため、固定した Hermes
-image の Basic Auth を有効にしています。初回起動後、Hermes の provider 選択画面で
-モデル提供元を設定します。
+image の Basic Auth を有効にしています。Hermuse Agent の Settings を開き、接続中の
+instance と profile を選んで「Providers and models」から設定します。未設定一覧にある
+Provider の認証情報を保存すると Hermes 側に送信されます。値は Hermuse のローカル DB に
+保存せず、伏字値の読み戻しや表示もしません。
 
-```sh
-docker compose exec -it hermes hermes model
-```
-
-Cloudflare 構成では、このコマンドにも `-f compose.yaml -f compose.cloudflare.yaml` を付けてください。
-
-Hermes の prompt でモデル提供元とモデルを選びます。設定と認証情報は
-永続化された Hermes home (`/opt/data`) に保存されます。API key を `.env.example` や
-repository に記載せず、Hermes がサポートする provider 設定を使用してください。
-ローカルスモーク検証では外部モデル提供元に接続しません。
+session token を利用できる接続では、対応する device-code OAuth を「Connect」から開始できます。
+Basic Auth 接続では OAuth start API が要求する session token を利用できないため、Dashboard から設定してください。
+それ以外の未対応方式も Dashboard に案内します。API key 欄へ入力せず、Dashboard の導線を使ってください。
+認証情報を保存・更新・削除した後は
+モデル候補を更新し、利用可能なモデルを選んで「Set as default」を実行します。
+設定と認証情報は永続化された Hermes home (`/opt/data`) に保存されます。
+ローカル smoke 検証では外部モデル提供元に接続しません。
 
 ## プラグイン、プロファイル、agent computer
 
