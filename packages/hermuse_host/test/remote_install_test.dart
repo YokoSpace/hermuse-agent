@@ -1007,7 +1007,7 @@ void main() {
       expect(server.webDeploys, 1);
       expect(
         server.commands.where((command) => command.contains('docker pull')),
-        everyElement(contains('ghcr.io/yellow-stick/hermuse-web:0.3.0')),
+        everyElement(contains('ghcr.io/yokospace/hermuse-web:0.3.0')),
       );
       expect(
         server.caddyConfigurations.single,
@@ -1134,7 +1134,7 @@ void main() {
                 .having(
                   (e) => e.message,
                   'message',
-                  contains('ghcr.io/yellow-stick/hermuse-web:0.3.0'),
+                  contains('ghcr.io/yokospace/hermuse-web:0.3.0'),
                 ),
           ),
         );

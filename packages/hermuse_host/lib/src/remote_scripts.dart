@@ -1218,7 +1218,7 @@ const dashboardLoopbackPort = 9119;
 const webLoopbackPort = 9120;
 const webContainerName = 'hermuse-web';
 const webContainerLabel = 'org.hermuse.remote-installer=web-v1';
-const webImageRepository = 'ghcr.io/yellow-stick/hermuse-web';
+const webImageRepository = 'ghcr.io/yokospace/hermuse-web';
 
 String _caddyRoute(
   String config,

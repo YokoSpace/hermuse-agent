@@ -401,7 +401,7 @@ exec /usr/bin/install "${args[@]}"
               r'^run -d --name hermuse-web --label org\.hermuse\.remote-installer=web-v1 '
               r'--restart unless-stopped -p 127\.0\.0\.1:9120:8787 --read-only '
               r'--tmpfs /tmp:rw,size=16m --cap-drop ALL --security-opt no-new-privileges '
-              r'--env-file \S+ ghcr\.io/yellow-stick/hermuse-web:0\.3\.0$',
+              r'--env-file \S+ ghcr\.io/yokospace/hermuse-web:0\.3\.0$',
             ),
           ),
         );

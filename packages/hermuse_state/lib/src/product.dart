@@ -408,13 +408,12 @@ Future<void> _requirePlugin(Ref ref, String instanceId) async {
 }
 
 /// Plugin source the dashboard installs from (public GitHub repo + subdir).
-const hermusePluginIdentifier =
-    'yellow-stick/hermuse-agent/hermes-plugin/hermuse';
+const hermusePluginIdentifier = 'YokoSpace/hermuse-agent/hermes-plugin/hermuse';
 
 /// The server guide's install of the plugin by hand, for both kinds of
 /// servers (set up by Hermuse, or by hand).
 const hermusePluginByHandGuide =
-    'https://github.com/yellow-stick/hermuse-agent/blob/main/docs/guides/'
+    'https://github.com/YokoSpace/hermuse-agent/blob/main/docs/guides/'
     'server.md#without-the-one-click-install';
 
 /// Version of the Hermuse plugin these apps are built with: the desktop app

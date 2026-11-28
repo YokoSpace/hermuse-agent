@@ -1,7 +1,7 @@
 # Hermuse computer: Chromium (CDP relayed to 9223 by cdp_relay) on an XFCE
 # desktop, streamed as JPEG frames over WebSocket by screend (8765; X grab +
 # Pillow JPEG, no ffmpeg). Published multi-arch as
-# ghcr.io/yellow-stick/hermuse-computer:<plugin version> by
+# ghcr.io/yokospace/hermuse-computer:<plugin version> by
 # .github/workflows/computer-image.yml; the Hermuse plugin pulls it, or builds
 # this directory locally when the pull fails.
 FROM debian:trixie-slim

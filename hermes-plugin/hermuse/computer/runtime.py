@@ -52,7 +52,7 @@ def _plugin_version() -> str:
 
 IMAGE = f"hermuse-computer:{_plugin_version()}"
 # Published by .github/workflows/computer-image.yml (linux/amd64 + linux/arm64).
-REGISTRY_IMAGE = f"ghcr.io/yellow-stick/{IMAGE}"
+REGISTRY_IMAGE = f"ghcr.io/yokospace/{IMAGE}"
 REGISTRY_REPOSITORY = REGISTRY_IMAGE.rsplit(":", 1)[0]
 IMAGE_DIR = Path(__file__).resolve().parent / "image"
 BOOTSTRAP = Path(__file__).resolve().parent / "bootstrap.py"

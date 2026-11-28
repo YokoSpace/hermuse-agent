@@ -1,5 +1,5 @@
 # Publishes the Hermuse computer image that the plugin's bootstrap pulls
-# (computer/runtime.py REGISTRY_IMAGE): ghcr.io/yellow-stick/hermuse-computer:<version>,
+# (computer/runtime.py REGISTRY_IMAGE): ghcr.io/yokospace/hermuse-computer:<version>,
 # <version> = `version:` of hermes-plugin/hermuse/plugin.yaml, for linux/amd64 and
 # linux/arm64. When the tag is missing the plugin builds the image locally instead.
 # The package must be public (GitHub → Packages → hermuse-computer → settings) so
@@ -54,7 +54,7 @@ jobs:
           context: hermes-plugin/hermuse/computer/image
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ghcr.io/yellow-stick/hermuse-computer:${{ steps.version.outputs.version }}
+          tags: ghcr.io/yokospace/hermuse-computer:${{ steps.version.outputs.version }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}

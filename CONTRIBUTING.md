@@ -7,8 +7,8 @@ of the project and of this flow.
 
 ## Questions, bugs and ideas
 
-- Questions and help: [Discussions](https://github.com/yellow-stick/hermuse-agent/discussions).
-- Bugs and ideas: [open an issue](https://github.com/yellow-stick/hermuse-agent/issues/new/choose)
+- Questions and help: [Discussions](https://github.com/YokoSpace/hermuse-agent/discussions).
+- Bugs and ideas: [open an issue](https://github.com/YokoSpace/hermuse-agent/issues/new/choose)
   with the bug or idea form.
 - Security vulnerabilities: never in public, see [SECURITY.md](SECURITY.md).
 

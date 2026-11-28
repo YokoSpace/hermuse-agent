@@ -94,10 +94,10 @@ SITE = "/etc/caddy/hermuse-remote.caddy"
 IMPORT = "import /etc/caddy/hermuse-remote.caddy"
 CONTAINER = "hermuse-computer-hermes"
 VOLUME = CONTAINER + "-home"
-COMPUTER_IMAGE = r"(?:ghcr\.io/yellow-stick/)?hermuse-computer:[a-zA-Z0-9_.-]+"
+COMPUTER_IMAGE = r"(?:ghcr\.io/(?:yellow-stick|yokospace)/)?hermuse-computer:[a-zA-Z0-9_.-]+"
 WEB_CONTAINER = "hermuse-web"
 WEB_LABEL = ("org.hermuse.remote-installer", "web-v1")
-WEB_IMAGE = r"ghcr\.io/yellow-stick/hermuse-web:[a-zA-Z0-9_.-]+"
+WEB_IMAGE = r"ghcr\.io/(?:yellow-stick|yokospace)/hermuse-web:[a-zA-Z0-9_.-]+"
 RUNTIME_PATHS = [HOME + "/.local/bin/hermes", HOME + "/.local/bin/hermes-agent", HOME + "/.local/bin/hermes-acp",
                  HOME + "/.local/bin/node", HOME + "/.local/bin/npm", HOME + "/.local/bin/npx", PLUGIN, CHECKOUT,
                  HERMES + "/bin", HERMES + "/node", HERMES + "/runtime", HOME + "/.local/share/uv",

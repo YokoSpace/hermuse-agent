@@ -1,4 +1,4 @@
-# Hermuse web app + relay: ghcr.io/yellow-stick/hermuse-web:<plugin version>,
+# Hermuse web app + relay: ghcr.io/yokospace/hermuse-web:<plugin version>,
 # published by .github/workflows/web-image.yml and run by the desktop app's SSH
 # installer (`web` step) behind Caddy.
 #

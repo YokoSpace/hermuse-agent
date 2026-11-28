@@ -105,39 +105,31 @@ Deleting that saved connection is a separate action.
 
 ## Download for Linux
 
-The Linux release comes as two files on the
-[releases page](https://github.com/yellow-stick/hermuse-agent/releases). Pick
-one:
-
-- `hermuse-agent_0.1.0-1_amd64.deb`: installs Hermuse Agent with a menu entry;
-- `Hermuse-Agent-0.1.0-linux-x86_64.AppImage`: one file you run without
-  installing.
-
-It runs on **Ubuntu 22.04, 24.04 and 26.04 LTS**, **Debian 12 and 13**, and
-their derivatives on the same bases, such as Pop!\_OS and Linux Mint, on
-**x86_64 (amd64)** only. Fedora, Arch and ARM64 are not supported by this
-release. You need a regular desktop session: systemd, a D-Bus session bus and
-the dialog your desktop shows when an app asks for the administrator password
-(polkit).
+Fork releases and their platform-specific download instructions are listed on
+the [YokoSpace releases page](https://github.com/YokoSpace/hermuse-agent/releases).
+Use the supported platforms and installation steps in the release notes for the
+version you download. To build from source, see [Development](../../README.md#development).
 
 ### Check the download
 
-Put `SHA256SUMS.txt` from the same release next to the file, then:
+For a release download, put `SHA256SUMS.txt` from the same release next to the
+file, then verify its checksum and provenance:
 
 ```bash
 sha256sum -c --ignore-missing SHA256SUMS.txt
-gh attestation verify hermuse-agent_0.1.0-1_amd64.deb --repo yellow-stick/hermuse-agent
+FILE=./path/to/downloaded-file
+gh attestation verify "$FILE" --repo YokoSpace/hermuse-agent
 ```
 
-The second command, with the [GitHub CLI](https://cli.github.com/), checks
-that the file was built by this repository's release workflow. The release also
-has `VERSION.json` (the versions inside the build) and the corresponding
-sources.
+The second command, with the [GitHub CLI](https://cli.github.com/), checks that
+the file was built by this Fork's release workflow. Each release also includes
+`VERSION.json` (the versions inside the build) and the corresponding sources.
 
 ### Install the `.deb`
 
 ```bash
-sudo apt install ./hermuse-agent_0.1.0-1_amd64.deb
+DEB_FILE=./path/to/downloaded.deb
+sudo apt install "$DEB_FILE"
 ```
 
 APT installs the system libraries it needs, and the color emoji font

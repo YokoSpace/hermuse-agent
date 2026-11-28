@@ -1,6 +1,6 @@
 # Publishes the Hermuse web app + relay image that the desktop app's SSH
 # installer runs on a server (its `web` step, behind Caddy at
-# https://app.hermuse.<ip-dashes>.sslip.io): ghcr.io/yellow-stick/hermuse-web:<version>,
+# https://app.hermuse.<ip-dashes>.sslip.io): ghcr.io/yokospace/hermuse-web:<version>,
 # <version> = `version:` of hermes-plugin/hermuse/plugin.yaml (the web app ships
 # with the plugin version it works with, like computer-image.yml), for
 # linux/amd64 and linux/arm64. The package must be public (GitHub → Packages →
@@ -98,7 +98,7 @@ jobs:
           context: ${{ runner.temp }}/context
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ghcr.io/yellow-stick/hermuse-web:${{ steps.version.outputs.version }}
+          tags: ghcr.io/yokospace/hermuse-web:${{ steps.version.outputs.version }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}

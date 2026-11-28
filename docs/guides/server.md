@@ -138,7 +138,7 @@ technical output under **Show details**:
 | Docker and agent's computer | Install the distribution's `docker.io` if Docker is missing; start its system service and add `hermes` to the `docker` group. Download the computer image, or build it on the server if the pull fails, then start the computer and check that it is ready. |
 | Dashboard account | Generate a new random password for dashboard user `admin`, store its hash in Hermes configuration, and start `hermuse-dashboard.service` as the `hermes` user. The dashboard binds only to `127.0.0.1:9119`. |
 | Scheduler | Install and start `hermuse-gateway.service`, which runs `hermes gateway run` as the `hermes` user next to the dashboard. It is Hermes' scheduler: it runs every scheduled job (your reminders and briefings, the heartbeat, the plugin's jobs) and delivers their results into your main chat. |
-| Web app | Only when you answered **Yes**, or kept from an earlier setup. Download `ghcr.io/yellow-stick/hermuse-web:<plugin version>` (the web app and its relay, matching the bundled plugin) and run it as container `hermuse-web`, read-only, bound to `127.0.0.1:9120`. The relay allows only this server's dashboard. Answering **No** on a rerun keeps a healthy existing web app; **Uninstall** removes it. |
+| Web app | Only when you answered **Yes**, or kept from an earlier setup. Download `ghcr.io/yokospace/hermuse-web:<plugin version>` (the web app and its relay, matching the bundled plugin) and run it as container `hermuse-web`, read-only, bound to `127.0.0.1:9120`. The relay allows only this server's dashboard. Answering **No** on a rerun keeps a healthy existing web app; **Uninstall** removes it. |
 | Caddy and public HTTPS | Install Caddy if missing, add a dedicated reverse-proxy site, and obtain HTTPS for `https://hermuse.<public-ip-with-dashes>.sslip.io`, plus `https://app.hermuse.<public-ip-with-dashes>.sslip.io` for the web app. The `hermuse.` prefix keeps other services on the bare IP hostname separate. No domain purchase is needed. |
 | Final readiness checks | From your desktop, verify HTTPS, Hermes compatibility, password login, protected plugin access, all four jobs and the running computer, and, with the web app, that its relay reaches the dashboard, before reporting success. |
 
@@ -423,7 +423,7 @@ Open **Open computer** in the profile panel to follow the progress:
 | You see | What happens |
 | --- | --- |
 | `Installing Docker…` | Hermuse installs Docker (needs `sudo` without a password). |
-| `Downloading the computer image…` | The ready-made image (about 470 MB) is downloaded from `ghcr.io/yellow-stick/hermuse-computer`. |
+| `Downloading the computer image…` | The ready-made image (about 470 MB) is downloaded from `ghcr.io/yokospace/hermuse-computer`. |
 | `Building the computer image…` | The download failed, so the image is built on the server (a few minutes). |
 | A command with a **Copy** button | Hermuse could not install Docker itself. Paste the command in a terminal on the server; Hermuse notices when Docker is ready. |
 | The live screen | Done. |
