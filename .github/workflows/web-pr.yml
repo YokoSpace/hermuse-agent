@@ -10,8 +10,9 @@
 # with its base; when none of the web inputs changed (demo, apps/hermuse_web,
 # packages, pubspec.*, netlify.toml, the toolchain lock, the web workflows),
 # nothing is built. Pull requests from forks, and Dependabot's, get no
-# repository secrets: they build without a preview. Secrets: NETLIFY_AUTH_TOKEN,
-# NETLIFY_DEMO_SITE_ID.
+# repository secrets: they build without a preview. A Fork also skips previews
+# unless HERMUSE_DEMO_DEPLOY_ENABLED=true and its own Netlify secrets are set.
+# Secrets: NETLIFY_AUTH_TOKEN, NETLIFY_DEMO_SITE_ID.
 #
 # Required check of main: `Web`, the last job, here and in the merge queue
 # (web-queue.yml). It runs whatever happened before it and passes only when
@@ -84,8 +85,8 @@ jobs:
   deploy:
     name: Deploy preview
     needs: build
-    # Fork guard: forks, and Dependabot (run like a fork), get no repository secrets: no preview.
-    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    # Keep upstream previews automatic; Fork previews require an explicit opt-in and its own secrets.
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && (github.repository == 'yellow-stick/hermuse-agent' || vars.HERMUSE_DEMO_DEPLOY_ENABLED == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
