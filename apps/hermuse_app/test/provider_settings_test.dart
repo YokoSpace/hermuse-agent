@@ -141,6 +141,38 @@ void main() {
     );
     expect(find.text('Default model updated.'), findsNothing);
   });
+
+  testWidgets('new OAuth code replaces the previous credential message', (
+    tester,
+  ) async {
+    final db = openMemoryDatabase();
+    addTearDown(db.close);
+    final fake = _FakeProviderSettings(
+      _dataWithOAuth(false),
+      onStartOAuth: (_) async => {
+        'verification_url': 'no-scheme',
+        'user_code': 'ABCD-EFGH',
+        'session_id': 'oauth-session',
+      },
+    );
+    await tester.pumpWidget(_settingsWidget(db, fake));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(EditableText).first, 'test-key');
+    await tester.tap(find.widgetWithText(YsButton, 'Save credential'));
+    await tester.pumpAndSettle();
+    expect(find.text('Credential saved in Hermes.'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(YsButton, 'Connect'));
+    await tester.pump();
+    await tester.pump();
+    expect(
+      find.text('Enter code ABCD-EFGH in the browser to finish signing in.'),
+      findsOneWidget,
+    );
+    expect(find.text('Credential saved in Hermes.'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
 }
 
 Widget _settingsWidget(HermuseDatabase db, _FakeProviderSettings fake) =>
@@ -219,16 +251,39 @@ final _data = ProviderSettingsData(
   defaultModel: '',
 );
 
+ProviderSettingsData _dataWithOAuth(bool connected) => ProviderSettingsData(
+  providers: _data.providers,
+  credentials: _data.credentials,
+  oauthProviders: [
+    OAuthProviderOption(
+      id: 'openai-codex',
+      name: 'OpenAI Codex',
+      flow: 'device_code',
+      disconnectable: true,
+      disconnectHint: null,
+      connected: connected,
+    ),
+  ],
+  defaultProvider: _data.defaultProvider,
+  defaultModel: _data.defaultModel,
+);
+
 class _FakeProviderSettings extends ProviderSettings {
   _FakeProviderSettings(
     this.data, {
     this.onSave,
     this.onSetDefault,
+    this.onStartOAuth,
   });
 
   final ProviderSettingsData data;
   final Future<void> Function(String provider, String value)? onSave;
   final Future<void> Function(String provider, String model)? onSetDefault;
+  final Future<Map<String, Object?>> Function(String provider)? onStartOAuth;
+
+  @override
+  bool get canStartOAuth => true;
+
   @override
   bool get canDisconnectOAuth => true;
 
@@ -247,4 +302,12 @@ class _FakeProviderSettings extends ProviderSettings {
   Future<void> setDefaultModel(String provider, String model) async {
     await onSetDefault?.call(provider, model);
   }
+
+  @override
+  Future<Map<String, Object?>> startOAuth(String provider) async =>
+      await onStartOAuth?.call(provider) ?? {};
+
+  @override
+  Future<Map<String, Object?>> pollOAuth(String provider, String sessionId) async =>
+      {'status': 'pending'};
 }

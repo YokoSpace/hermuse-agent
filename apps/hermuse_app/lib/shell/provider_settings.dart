@@ -185,6 +185,7 @@ final class _ProviderSettingsSectionState
     setState(() {
       _busy = true;
       _error = null;
+      _message = null;
       _oauthMessage = null;
     });
     try {
