@@ -44,8 +44,8 @@ mkdir -p "$root/update/plugins/hermuse" "$root/update/hermuse"
 printf 'name: hermuse\nversion: 0.4.0\n' > "$root/update/plugins/hermuse/plugin.yaml"
 printf 'keep\n' > "$root/update/hermuse/keep.md"
 HERMES_HOME="$root/update" HERMES_TEST_LOG="$root/update-commands" sh "$script" --update
-rg -q 'version: 0.5.0' "$root/update/plugins/hermuse/plugin.yaml"
-rg -q 'version: 0.4.0' "$root/update/backups/plugins"/*/plugin.yaml
+grep -Fq 'version: 0.5.0' "$root/update/plugins/hermuse/plugin.yaml"
+grep -Fq 'version: 0.4.0' "$root/update/backups/plugins"/*/plugin.yaml
 [ "$(cat "$root/update/hermuse/keep.md")" = keep ]
 [ ! -e "$root/update-commands" ]
 

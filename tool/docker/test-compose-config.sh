@@ -23,7 +23,7 @@ if docker compose --env-file /dev/null -f compose.yaml -f compose.cloudflare.yam
   echo 'Cloudflare Compose must require its Tunnel token' >&2
   exit 1
 fi
-rg -Fq 'Cloudflare Tunnel token を .env に設定してください' "$temporary/cloudflare-missing-token.json"
+grep -Fq 'Cloudflare Tunnel token を .env に設定してください' "$temporary/cloudflare-missing-token.json"
 CLOUDFLARE_TUNNEL_TOKEN=compose-test-only \
   docker compose --env-file /dev/null -f compose.yaml -f compose.cloudflare.yaml \
   config --format json > "$temporary/cloudflare.json"
