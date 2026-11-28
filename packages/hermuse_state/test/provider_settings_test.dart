@@ -30,8 +30,8 @@ void main() {
                   'name': 'OpenAI',
                   'models': ['gpt-test'],
                   'authenticated': configured,
-                  'auth_type': 'api_key',
-                  'key_env': 'OPENAI_API_KEY',
+                  if (!configured) 'auth_type': 'api_key',
+                  if (!configured) 'key_env': 'OPENAI_API_KEY',
                 },
                 {
                   'slug': 'oauth-only',
@@ -159,9 +159,14 @@ void main() {
             .isSet,
         true,
       );
+      expect(afterSave.keyEnvForProvider('openai'), 'OPENAI_API_KEY');
+      expect(afterSave.credentialForProvider('openai')?.isSet, true);
       expect(afterSave.providers.firstWhere((p) => p.slug == 'openai').models, [
         'gpt-test',
       ]);
+      await container
+          .read(providerState.notifier)
+          .saveCredential('openai', 'replacement-api-secret');
       expect(
         requests.any(
           (request) =>

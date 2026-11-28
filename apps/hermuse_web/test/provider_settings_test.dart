@@ -62,6 +62,7 @@ void main() {
                   .component
               as DomComponent;
       expect(defaultButton.attributes?.containsKey('disabled'), isFalse);
+      expect(_shows('Remove'), isTrue);
 
       _credentialInput().onInput!('temporary-secret');
       await tester.pump();
@@ -195,8 +196,8 @@ final _data = ProviderSettingsData(
       slug: 'acme',
       name: 'Acme',
       models: ['model-only'],
-      keyEnv: 'ACME_API_KEY',
-      authType: 'api_key',
+      keyEnv: null,
+      authType: null,
       authenticated: true,
       warning: null,
     ),
@@ -204,7 +205,7 @@ final _data = ProviderSettingsData(
   credentials: const [
     ProviderCredential(
       key: 'ACME_API_KEY',
-      isSet: false,
+      isSet: true,
       isPassword: true,
       provider: 'acme',
       providerLabel: 'Acme',

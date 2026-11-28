@@ -135,6 +135,15 @@ final class ProviderSettingsData {
     return null;
   }
 
+  ProviderCredential? credentialForProvider(String provider) => credentials
+      .where((credential) => credential.provider == provider)
+      .firstOrNull;
+
+  String? keyEnvForProvider(String provider) {
+    final option = providers.where((p) => p.slug == provider).firstOrNull;
+    return option?.keyEnv ?? credentialForProvider(provider)?.key;
+  }
+
   OAuthProviderOption? oauthFor(String provider) {
     for (final oauth in oauthProviders) {
       if (oauth.id == provider) return oauth;
@@ -167,9 +176,9 @@ class ProviderSettings extends _$ProviderSettings {
     final option = current?.providers
         .where((p) => p.slug == provider)
         .firstOrNull;
-    final key = option?.keyEnv;
+    final key = option?.keyEnv ?? current?.credentialForProvider(provider)?.key;
     final field = current?.credentialFor(key);
-    if (option?.authType != 'api_key' ||
+    if ((option?.authType != 'api_key' && field?.isPassword != true) ||
         key == null ||
         field == null ||
         !field.isPassword ||

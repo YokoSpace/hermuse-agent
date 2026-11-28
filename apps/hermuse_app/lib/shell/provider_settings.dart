@@ -488,10 +488,13 @@ final class _ProviderSettingsSectionState
     HermesInstance? instance,
     String? configuredUrl,
   ) {
-    final credential = data.credentialFor(provider.keyEnv);
+    final credential =
+        data.credentialForProvider(provider.slug) ??
+        data.credentialFor(provider.keyEnv);
+    final keyEnv = data.keyEnvForProvider(provider.slug);
     final canEdit =
-        provider.authType == 'api_key' &&
-        provider.keyEnv != null &&
+        (provider.authType == 'api_key' || credential?.isPassword == true) &&
+        keyEnv != null &&
         credential != null &&
         credential.isPassword &&
         !credential.channelManaged &&

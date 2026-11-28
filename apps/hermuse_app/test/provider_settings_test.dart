@@ -96,6 +96,7 @@ void main() {
       find.widgetWithText(YsButton, 'Set as default'),
     );
     expect(defaultButton.onPressed, isNotNull);
+    expect(find.widgetWithText(YsButton, 'Remove'), findsOneWidget);
     final input = find.byType(EditableText).first;
     await tester.enterText(input, 'temporary-secret');
     await tester.tap(find.widgetWithText(YsButton, 'Save credential'));
@@ -137,8 +138,8 @@ final _data = ProviderSettingsData(
       slug: 'acme',
       name: 'Acme',
       models: ['model-only'],
-      keyEnv: 'ACME_API_KEY',
-      authType: 'api_key',
+      keyEnv: null,
+      authType: null,
       authenticated: true,
       warning: null,
     ),
@@ -146,7 +147,7 @@ final _data = ProviderSettingsData(
   credentials: const [
     ProviderCredential(
       key: 'ACME_API_KEY',
-      isSet: false,
+      isSet: true,
       isPassword: true,
       provider: 'acme',
       providerLabel: 'Acme',
