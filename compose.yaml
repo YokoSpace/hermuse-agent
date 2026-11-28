@@ -43,6 +43,17 @@ services:
       retries: 10
       start_period: 90s
 
+  relay-data-init:
+    image: ${HERMUSE_WEB_IMAGE:-hermuse-web:local}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - mkdir -p /var/lib/hermuse-relay && chown 65532:65532 /var/lib/hermuse-relay && chmod 700 /var/lib/hermuse-relay
+    user: "0:0"
+    restart: "no"
+    network_mode: none
+    volumes:
+      - relay-db:/var/lib/hermuse-relay
+
   relay:
     image: ${HERMUSE_WEB_IMAGE:-hermuse-web:local}
     build:
@@ -53,10 +64,14 @@ services:
       HERMUSE_RELAY_ADMIN_TOKEN: ${HERMUSE_RELAY_ADMIN_TOKEN:?Set relay admin token in .env}
       HERMUSE_RELAY_ORIGIN: ${HERMUSE_RELAY_ORIGIN:?Set public app origin in .env}
       HERMUSE_RELAY_UPSTREAMS: http://hermes:9119
-      HERMUSE_RELAY_DB: /tmp/hermuse_relay.db
+      HERMUSE_RELAY_DB: /var/lib/hermuse-relay/hermuse_relay.db
     depends_on:
       hermes:
         condition: service_healthy
+      relay-data-init:
+        condition: service_completed_successfully
+    volumes:
+      - relay-db:/var/lib/hermuse-relay
     networks:
       - edge
       - backend
@@ -88,3 +103,5 @@ volumes:
     name: ${HERMES_DATA_VOLUME:-hermuse-hermes-data}
   tailscale-state:
     name: ${TAILSCALE_STATE_VOLUME:-hermuse-tailscale-state}
+  relay-db:
+    name: ${HERMUSE_RELAY_DB_VOLUME:-hermuse-relay-db}

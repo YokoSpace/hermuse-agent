@@ -44,6 +44,11 @@ resolved_status, resolved_body = request(
 )
 require(resolved_status == 200, f"upstream resolution returned {resolved_status}")
 upstream_id = json.loads(resolved_body)["id"]
+expected_upstream_id = os.environ.get("EXPECTED_UPSTREAM_ID")
+require(
+    expected_upstream_id is None or upstream_id == expected_upstream_id,
+    f"upstream ID changed: expected {expected_upstream_id}, got {upstream_id}",
+)
 prefix = f"/hermes/{upstream_id}"
 status, body = request("/", request_origin=None)
 require(status == 200 and b"<html" in body.lower(), f"Web root returned {status}")
@@ -124,4 +129,5 @@ def websocket_status(request_origin):
 
 require(websocket_status("https://wrong.example") == 403, "Relay accepted a wrong WebSocket Origin")
 require(websocket_status(origin) == 101, "authenticated WebSocket upgrade through Relay failed")
+print(f"upstream_id={upstream_id}")
 print("API smoke passed: Web, Relay auth/Origin, Hermes auth, and WebSocket 101")

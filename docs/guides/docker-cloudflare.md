@@ -187,6 +187,9 @@ Hermes はプロファイル、provider/plugin 設定と Hermuse data を `/opt/
 を調整します。dashboard と gateway は Hermes container 内で supervise されます。
 upstream entrypoint を置き換えたり Compose `init: true` を指定したりしないでください。
 
+Relay DB は `HERMUSE_RELAY_DB_VOLUME` の named volume に保存されます。初期化サービスが
+directory を Relay の非 root UID `65532` に割り当て、mode `700` にしてから Relay を起動します。
+
 新規 volume では `hermes-init` が `hermes-plugin/hermuse` を
 `/opt/data/plugins/hermuse` へ配置し、plugin を有効化して jobs を登録します。
 配置は staging directory で準備してから行い、中断時には pending marker を使って
@@ -218,10 +221,11 @@ plugin の公式 command は paused jobs を保持します。
 以下の command は標準の Tailscale 構成向けです。Cloudflare 構成では、各 `docker compose`
 command の前に `-f compose.yaml -f compose.cloudflare.yaml` を付けてください。
 
-一貫性のあるバックアップのため、保存前にサービスを停止します。この方法ではプロファイル、
-認証情報、設定、plugin、Hermuse data を含む Hermes home 全体を archive します。
-秘密情報を含むため、`backups/` を安全な場所として管理してください。この directory と `.env` は
-Git と Docker build context から除外されています。
+一貫性のあるバックアップのため、保存前にサービスを停止します。Hermes home には profile、
+認証情報、設定、plugin、Hermuse data が含まれ、Relay データベースには接続先の登録 ID が保存されます。
+両方を同じ時点のバックアップとして保管してください。秘密情報を含むため、`umask 077` と
+ディレクトリ権限 `700` で保護します。`backups/` と `.env` は Git と Docker のビルド対象から
+除外されています。
 
 ```sh
 set -eu
@@ -232,7 +236,34 @@ backup_timestamp=$(date -u +%Y%m%dT%H%M%SZ)
 docker compose stop
 docker compose run --rm --no-deps --entrypoint /bin/sh hermes \
   -c 'tar -czf - -C /opt/data .' \
-  > "backups/hermes-data-$(date -u +%Y%m%dT%H%M%SZ).tar.gz"
+  > "backups/hermes-data-${backup_timestamp}.tar.gz"
+docker compose run --rm --no-deps --entrypoint /bin/sh relay-data-init \
+  -c 'tar -czf - -C /var/lib/hermuse-relay .' \
+  > "backups/relay-db-${backup_timestamp}.tar.gz"
+docker compose up -d
+```
+
+以前の Compose 構成から初めて更新する場合、旧 Relay データベースはコンテナ内の `/tmp` にあります。
+新しい構成で最初に起動する前に次のようにコピーしてください。これで既存ブラウザーが保存した
+接続先 ID を維持できます。
+
+```sh
+umask 077
+mkdir -p backups
+chmod 700 backups
+relay_container=$(docker compose ps -q relay)
+docker compose stop relay
+docker cp "$relay_container:/tmp/hermuse_relay.db" backups/relay-registry-before-volume.sqlite
+```
+
+新しいソースを取得してイメージを構築した後、Relay 用の名前付きボリュームに旧データベースを
+移してから Compose を起動します。
+
+```sh
+docker compose build relay
+docker compose run --rm --no-deps --volume "$PWD/backups:/backups:ro" \
+  --entrypoint /bin/sh relay-data-init -c \
+  'cp /backups/relay-registry-before-volume.sqlite /var/lib/hermuse-relay/hermuse_relay.db && chown 65532:65532 /var/lib/hermuse-relay /var/lib/hermuse-relay/hermuse_relay.db && chmod 700 /var/lib/hermuse-relay'
 docker compose up -d
 ```
 
@@ -274,8 +305,8 @@ docker compose up -d
 plugin を更新しない場合は、ビルドと image 取得後に `docker compose up -d` を実行します。
 Cloudflare 構成では updater、停止、起動にも `-f compose.yaml -f compose.cloudflare.yaml` を付けます。
 新しい code を読み込むため、plugin 更新後に Hermes を再起動します。
-`docker compose down` は named volume を削除しません。`docker compose down -v` は Hermes と
-Tailscale の保存データを削除するため、意図した場合以外は使わないでください。
+`docker compose down` は named volume を削除しません。`docker compose down -v` は Hermes、
+Relay registry、Tailscale の保存データを削除するため、意図した場合以外は使わないでください。
 
 データを残して Compose を停止/再開するには、現在使っている構成 file を指定して次を実行します。
 
@@ -284,26 +315,31 @@ docker compose down
 docker compose up -d
 ```
 
-現在の volume を上書きせず復旧するには、新しい空 volume に archive を展開してから
-Compose が使う volume 名を切り替えます。
+現在の volume を上書きせず復旧するには、新しい空 volume を作り、`.env` の
+`HERMES_DATA_VOLUME` と `HERMUSE_RELAY_DB_VOLUME` を新しい名前に変更して保存してから、
+両方の archive を対応する volume に展開します。Compose が使う名前を `.env` に保持するため、
+復旧後の再起動でも同じデータを使います。
 
 ```sh
 docker volume create hermuse-hermes-data-restore
+docker volume create hermuse-relay-db-restore
+# .env に次の値を設定して保存します。
+# HERMES_DATA_VOLUME=hermuse-hermes-data-restore
+# HERMUSE_RELAY_DB_VOLUME=hermuse-relay-db-restore
 docker compose run --rm --no-deps \
-  --volume hermuse-hermes-data-restore:/restore \
   --volume "$PWD/backups:/backups:ro" \
   --entrypoint /bin/sh hermes -c \
-  'tar -xzf /backups/hermes-data-<timestamp>.tar.gz -C /restore'
+  'tar -xzf /backups/hermes-data-<timestamp>.tar.gz -C /opt/data'
+docker compose run --rm --no-deps --volume "$PWD/backups:/backups:ro" \
+  --entrypoint /bin/sh relay-data-init -c \
+  'tar -xzf /backups/relay-db-<timestamp>.tar.gz -C /var/lib/hermuse-relay && chown -R 65532:65532 /var/lib/hermuse-relay && chmod 700 /var/lib/hermuse-relay'
 
-# .env の HERMES_DATA_VOLUME を次の値に変更して保存します (一時的な環境変数指定ではありません)。
-# HERMES_DATA_VOLUME=hermuse-hermes-data-restore
 docker compose up -d --force-recreate
 ```
 
-復旧した instance を確認するまで旧 volume は保持してください。この固定 single-upstream
-deployment では Relay registry は Compose 起動時に登録されるため、Relay DB 用の別 volume
-は不要です。Relay session cookie は memory 上にあるため、Relay restart 後は Hermes に
-再ログインしてください。
+復旧した instance を確認するまで旧 volume は保持してください。Relay registry の復元により
+登録 ID が維持されます。Relay session cookie は memory 上にあるため、Relay restart 後は
+Hermes に再ログインしてください。
 
 ## トラブルシューティング
 
