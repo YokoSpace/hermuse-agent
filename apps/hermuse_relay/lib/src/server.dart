@@ -147,9 +147,8 @@ Handler buildHandler({
   return handler;
 }
 
-/// Builds the opt-in root-origin proxy for an upstream Dashboard. Its
-/// instance selector is kept in a separate HttpOnly cookie, leaving all
-/// Dashboard asset, API, redirect, and WebSocket paths at the origin root.
+/// Builds the opt-in root-origin proxy for one configured upstream Dashboard.
+/// An optional instance query is only an identity check, never a selector.
 Handler buildDashboardHandler({
   required RelayConfig config,
   required UpstreamRegistry registry,
@@ -157,8 +156,15 @@ Handler buildDashboardHandler({
   http.Client? client,
 }) {
   final origin = config.dashboardOrigin;
-  if (config.dashboardPort == null || origin == null) {
+  final upstreamUrl = config.dashboardUpstreamUrl;
+  if (config.dashboardPort == null || origin == null || upstreamUrl == null) {
     throw StateError('Dashboard listener is not configured.');
+  }
+  final upstream = registry.byUrl(upstreamUrl);
+  if (upstream == null) {
+    throw StateError(
+      'Dashboard upstream $upstreamUrl is not registered; refusing to start.',
+    );
   }
   final httpClient = client ?? http.Client();
   return (Request request) async {
@@ -166,38 +172,23 @@ Handler buildDashboardHandler({
     final requestedInstances = query.remove('instance');
     if (requestedInstances != null) {
       if (requestedInstances.length != 1 ||
-          !RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(requestedInstances.single)) {
-        return _json(400, {'error': 'invalid Dashboard instance'});
-      }
-      if (registry.byId(requestedInstances.single) == null) {
-        return _json(404, {'error': 'unknown Dashboard instance'});
+          requestedInstances.single != upstream.id) {
+        return _json(403, {
+          'error': 'Dashboard origin is bound to another instance',
+        });
       }
       final path = request.url.path.isEmpty ? '/' : request.url.path;
+      final queryString = query.isEmpty
+          ? ''
+          : Uri(queryParameters: query).query;
       final location = Uri(
         path: path,
-        queryParameters: query.isEmpty ? null : query,
+        query: queryString.isEmpty ? null : queryString,
       ).toString();
-      final secure = Uri.parse(origin).scheme == 'https';
-      return Response(
-        302,
-        headers: {
-          'location': location,
-          'set-cookie': _dashboardInstanceCookie(
-            requestedInstances.single,
-            isSecure: secure,
-          ),
-        },
-      );
+      return Response(302, headers: {'location': location});
     }
 
-    final id = _dashboardInstanceFromCookie(request.headers['cookie']);
-    if (id == null) {
-      return _json(400, {'error': 'open a Dashboard from instance settings'});
-    }
-    final upstream = registry.byId(id);
-    if (upstream == null) {
-      return _json(404, {'error': 'unknown Dashboard instance'});
-    }
+    final queryString = query.isEmpty ? '' : Uri(queryParameters: query).query;
     final path = request.url.path.startsWith('/')
         ? request.url.path.substring(1)
         : request.url.path;
@@ -210,7 +201,7 @@ Handler buildDashboardHandler({
       path,
       expectedOrigin: origin,
       dashboardOrigin: origin,
-      query: request.url.query,
+      query: queryString,
     );
   };
 }
@@ -572,26 +563,6 @@ String _rewriteDashboardLocation(
       )
       .toString();
 }
-
-const _dashboardInstanceCookieName = 'hermuse_dashboard_instance';
-
-String? _dashboardInstanceFromCookie(String? header) {
-  if (header == null) return null;
-  for (final part in header.split(';')) {
-    final index = part.indexOf('=');
-    if (index < 0 ||
-        part.substring(0, index).trim() != _dashboardInstanceCookieName) {
-      continue;
-    }
-    final value = part.substring(index + 1).trim();
-    return RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(value) ? value : null;
-  }
-  return null;
-}
-
-String _dashboardInstanceCookie(String id, {required bool isSecure}) =>
-    '$_dashboardInstanceCookieName=$id; Path=/; HttpOnly; SameSite=Strict'
-    '${isSecure ? '; Secure' : ''}';
 
 Response _json(int status, Map<String, Object?> body) => Response(
   status,

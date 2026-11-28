@@ -14,8 +14,12 @@ admin_token = os.environ["HERMUSE_RELAY_ADMIN_TOKEN"]
 username = os.environ["HERMES_DASHBOARD_BASIC_AUTH_USERNAME"]
 password = os.environ["HERMES_DASHBOARD_BASIC_AUTH_PASSWORD"]
 base = "http://relay:8787"
+dashboard_origin = os.environ["HERMUSE_RELAY_DASHBOARD_ORIGIN"]
+dashboard_base = "http://relay:8788"
 jar = CookieJar()
 opener = build_opener(HTTPCookieProcessor(jar))
+dashboard_jar = CookieJar()
+dashboard_opener = build_opener(HTTPCookieProcessor(dashboard_jar))
 
 
 def request(path, method="GET", body=None, request_origin=origin, headers=None):
@@ -28,6 +32,26 @@ def request(path, method="GET", body=None, request_origin=origin, headers=None):
     req = Request(base + path, data=data, headers=request_headers, method=method)
     try:
         with opener.open(req, timeout=8) as response:
+            return response.status, response.read()
+    except HTTPError as error:
+        return error.code, error.read()
+
+
+def dashboard_request(path, method="GET", body=None, request_origin=dashboard_origin):
+    request_headers = {}
+    if request_origin is not None:
+        request_headers["Origin"] = request_origin
+    data = None if body is None else json.dumps(body).encode()
+    if data is not None:
+        request_headers["Content-Type"] = "application/json"
+    req = Request(
+        dashboard_base + path,
+        data=data,
+        headers=request_headers,
+        method=method,
+    )
+    try:
+        with dashboard_opener.open(req, timeout=8) as response:
             return response.status, response.read()
     except HTTPError as error:
         return error.code, error.read()
@@ -129,5 +153,91 @@ def websocket_status(request_origin):
 
 require(websocket_status("https://wrong.example") == 403, "Relay accepted a wrong WebSocket Origin")
 require(websocket_status(origin) == 101, "authenticated WebSocket upgrade through Relay failed")
+
+status, body = dashboard_request("/", request_origin=None)
+require(status == 200 and b"<html" in body.lower(), f"Dashboard root returned {status}")
+status, body = dashboard_request("/api/auth/providers", request_origin=None)
+require(status == 200, f"Dashboard auth provider list returned {status}")
+dashboard_providers = json.loads(body)["providers"]
+dashboard_password_providers = [
+    item["name"] for item in dashboard_providers if item["supports_password"]
+]
+require(dashboard_password_providers, "Dashboard has no password login provider")
+dashboard_provider = dashboard_password_providers[0]
+status, _ = dashboard_request(
+    "/auth/password-login",
+    method="POST",
+    body={
+        "provider": dashboard_provider,
+        "username": username,
+        "password": password,
+    },
+    request_origin="https://wrong.example",
+)
+require(status == 403, f"Dashboard Relay accepted wrong Origin: {status}")
+status, body = dashboard_request(
+    "/auth/password-login",
+    method="POST",
+    body={
+        "provider": dashboard_provider,
+        "username": username,
+        "password": password,
+    },
+)
+require(status == 200 and json.loads(body).get("ok") is True, "Dashboard login failed")
+status, _ = dashboard_request("/api/auth/me")
+require(status == 200, "Dashboard Hermes session did not persist through Relay")
+
+status, body = dashboard_request("/api/model/options?include_unconfigured=1")
+require(status == 200, f"include_unconfigured=1 returned {status}")
+model_options = json.loads(body)["providers"]
+unconfigured = [
+    item
+    for item in model_options
+    if item.get("auth_type") == "api_key" and item.get("key_env") and not item.get("authenticated")
+]
+require(unconfigured, "include_unconfigured=1 returned no unconfigured API-key provider")
+credential_key = unconfigured[0]["key_env"]
+status, body = dashboard_request("/api/env")
+require(status == 200, f"Dashboard provider env GET returned {status}")
+fake_key = "hermuse-smoke-not-a-real-provider-key"
+status, _ = dashboard_request(
+    "/api/env", method="PUT", body={"key": credential_key, "value": fake_key}
+)
+require(status == 200, f"Dashboard provider env PUT returned {status}")
+status, body = dashboard_request("/api/env")
+require(status == 200, f"Dashboard provider env verification GET returned {status}")
+require(json.loads(body)[credential_key]["is_set"], "Provider env value was not saved")
+status, _ = dashboard_request(
+    "/api/env", method="DELETE", body={"key": credential_key}
+)
+require(status == 200, f"Dashboard provider env DELETE returned {status}")
+status, body = dashboard_request("/api/env")
+require(status == 200, f"Dashboard provider env cleanup GET returned {status}")
+require(not json.loads(body)[credential_key]["is_set"], "Provider env value was not removed")
+
+status, body = dashboard_request("/api/auth/ws-ticket", method="POST", body={})
+require(status == 200, f"Dashboard WS ticket returned {status}")
+dashboard_ticket = json.loads(body)["ticket"]
+dashboard_cookie_header = "; ".join(
+    f"{cookie.name}={cookie.value}" for cookie in dashboard_jar
+)
+connection = http.client.HTTPConnection("relay", 8788, timeout=8)
+connection.putrequest(
+    "GET", f"/api/ws?ticket={quote(dashboard_ticket, safe='')}"
+)
+connection.putheader("Connection", "Upgrade")
+connection.putheader("Upgrade", "websocket")
+connection.putheader("Sec-WebSocket-Version", "13")
+connection.putheader("Sec-WebSocket-Key", base64.b64encode(secrets.token_bytes(16)).decode())
+connection.putheader("Origin", dashboard_origin)
+connection.putheader("Cookie", dashboard_cookie_header)
+connection.endheaders()
+try:
+    dashboard_ws_status = connection.getresponse().status
+finally:
+    connection.close()
+require(dashboard_ws_status == 101, "Dashboard WebSocket upgrade through Relay failed")
 print(f"upstream_id={upstream_id}")
 print("API smoke passed: Web, Relay auth/Origin, Hermes auth, and WebSocket 101")
+print("Pinned Hermes Dashboard static/REST/login/WS and Provider env API smoke passed")

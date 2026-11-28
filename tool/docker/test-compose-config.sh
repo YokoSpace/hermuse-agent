@@ -17,7 +17,8 @@ export HERMUSE_RELAY_ADMIN_TOKEN=compose-test-only
 export HERMES_DASHBOARD_BASIC_AUTH_USERNAME=compose-test
 export HERMES_DASHBOARD_BASIC_AUTH_PASSWORD=compose-test-only
 unset TS_AUTHKEY CLOUDFLARE_TUNNEL_TOKEN HERMUSE_RELAY_DASHBOARD_PORT \
-  HERMUSE_RELAY_DASHBOARD_ORIGIN TS_SERVE_CONFIG
+  HERMUSE_RELAY_DASHBOARD_ORIGIN HERMUSE_RELAY_DASHBOARD_UPSTREAM_URL \
+  TS_SERVE_CONFIG
 
 docker compose --env-file /dev/null -f compose.yaml config --format json > "$temporary/default.json"
 if docker compose --env-file /dev/null -f compose.yaml -f compose.cloudflare.yaml \
@@ -35,12 +36,14 @@ CLOUDFLARE_TUNNEL_TOKEN=compose-test-only \
   > "$temporary/cloudflare-profile.json"
 HERMUSE_RELAY_DASHBOARD_PORT=8788 \
 HERMUSE_RELAY_DASHBOARD_ORIGIN=https://hermuse.example.invalid:8443 \
+HERMUSE_RELAY_DASHBOARD_UPSTREAM_URL=http://hermes:9119 \
 TS_SERVE_CONFIG=/config/serve-dashboard.json \
   docker compose --env-file /dev/null -f compose.yaml config --format json \
   > "$temporary/dashboard.json"
 CLOUDFLARE_TUNNEL_TOKEN=compose-test-only \
 HERMUSE_RELAY_DASHBOARD_PORT=8788 \
 HERMUSE_RELAY_DASHBOARD_ORIGIN=https://dashboard.example.invalid \
+HERMUSE_RELAY_DASHBOARD_UPSTREAM_URL=http://hermes:9119 \
   docker compose --env-file /dev/null -f compose.yaml -f compose.cloudflare.yaml \
   config --format json > "$temporary/cloudflare-dashboard.json"
 
@@ -83,6 +86,7 @@ assert networks(services["relay"]) == {"edge", "backend"}
 assert services["relay"]["environment"]["HERMUSE_RELAY_UPSTREAMS"] == "http://hermes:9119"
 assert services["relay"]["environment"]["HERMUSE_RELAY_DASHBOARD_PORT"] == ""
 assert services["relay"]["environment"]["HERMUSE_RELAY_DASHBOARD_ORIGIN"] == ""
+assert services["relay"]["environment"]["HERMUSE_RELAY_DASHBOARD_UPSTREAM_URL"] == ""
 assert services["relay"]["environment"]["HERMUSE_RELAY_DB"] == (
     "/var/lib/hermuse-relay/hermuse_relay.db"
 )
@@ -141,6 +145,7 @@ assert dashboard_services["relay"]["environment"]["HERMUSE_RELAY_DASHBOARD_PORT"
 assert dashboard_services["relay"]["environment"]["HERMUSE_RELAY_DASHBOARD_ORIGIN"] == (
     "https://hermuse.example.invalid:8443"
 )
+assert dashboard_services["relay"]["environment"]["HERMUSE_RELAY_DASHBOARD_UPSTREAM_URL"] == "http://hermes:9119"
 assert dashboard_services["tailscale"]["environment"]["TS_SERVE_CONFIG"] == (
     "/config/serve-dashboard.json"
 )

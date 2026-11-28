@@ -5,7 +5,6 @@ import 'package:hermuse_state/hermuse_state.dart';
 import 'package:jaspr/dom.dart';
 import 'package:jaspr/jaspr.dart';
 import 'package:jaspr_riverpod/jaspr_riverpod.dart';
-import 'package:universal_web/web.dart' as web;
 import 'package:yellow_stick_ui_core/yellow_stick_ui_core.dart';
 
 import 'scope.dart';
@@ -74,6 +73,8 @@ class _ProviderSettingsPanelState extends State<ProviderSettingsPanel> {
   bool _busy = false;
   String? _error;
   String? _message;
+  String? _oauthUrl;
+  String? _oauthCode;
   Timer? _oauthTimer;
   String? _oauthProvider;
   String? _oauthSession;
@@ -83,6 +84,8 @@ class _ProviderSettingsPanelState extends State<ProviderSettingsPanel> {
     _oauthTimer?.cancel();
     _credentialValues.clear();
     _dashboardDraft = '';
+    _oauthUrl = null;
+    _oauthCode = null;
     super.dispose();
   }
 
@@ -224,10 +227,7 @@ class _ProviderSettingsPanelState extends State<ProviderSettingsPanel> {
         credential.isPassword &&
         !credential.channelManaged &&
         !credential.custom;
-    final selected = _selectedModels.putIfAbsent(
-      provider.slug,
-      () => data.defaultProvider == provider.slug ? data.defaultModel : '',
-    );
+    final selected = _selectedModel(provider, data);
     return div(classes: 'hermuse-provider-settings-card', [
       h3([.text(provider.name)]),
       if (canEdit) ...[
@@ -240,6 +240,7 @@ class _ProviderSettingsPanelState extends State<ProviderSettingsPanel> {
         ]),
         input<String>(
           type: .password,
+          value: _credentialValues[provider.slug] ?? '',
           classes: 'hermuse-provider-settings-input',
           attributes: {'aria-label': '${provider.name} API key'},
           onInput: (value) => _credentialValues[provider.slug] = value,
@@ -308,6 +309,20 @@ class _ProviderSettingsPanelState extends State<ProviderSettingsPanel> {
     ]);
   }
 
+  String _selectedModel(
+    ProviderModelOption provider,
+    ProviderSettingsData data,
+  ) {
+    final current =
+        _selectedModels[provider.slug] ??
+        (data.defaultProvider == provider.slug ? data.defaultModel : '');
+    final selected = provider.models.contains(current)
+        ? current
+        : provider.models.firstOrNull ?? '';
+    _selectedModels[provider.slug] = selected;
+    return selected;
+  }
+
   Component _oauthCard(
     BuildContext context,
     ProviderSettings notifier,
@@ -348,6 +363,27 @@ class _ProviderSettingsPanelState extends State<ProviderSettingsPanel> {
           [.text('Disconnect')],
         ),
     ]),
+    if (_oauthProvider == provider.id && _oauthUrl != null) ...[
+      a(
+        href: _oauthUrl!,
+        target: .blank,
+        attributes: {
+          'rel': 'noopener noreferrer',
+          'referrerpolicy': 'no-referrer',
+        },
+        classes: 'hermuse-provider-settings-link',
+        [.text('Open provider sign-in')],
+      ),
+      if (_oauthCode != null)
+        p(
+          attributes: {'role': 'status'},
+          [
+            .text('Enter code '),
+            code([.text(_oauthCode!)]),
+            .text(' to finish signing in.'),
+          ],
+        ),
+    ],
   ]);
 
   Component _dashboardSection(
@@ -449,6 +485,8 @@ class _ProviderSettingsPanelState extends State<ProviderSettingsPanel> {
       _busy = true;
       _error = null;
       _message = null;
+      _oauthUrl = null;
+      _oauthCode = null;
     });
     try {
       await notifier.saveCredential(provider, value);
@@ -514,23 +552,32 @@ class _ProviderSettingsPanelState extends State<ProviderSettingsPanel> {
       _busy = true;
       _error = null;
       _message = null;
+      _oauthUrl = null;
+      _oauthCode = null;
     });
     try {
       final result = await notifier.startOAuth(provider);
+      if (!mounted) return;
       final session = result['session_id'] as String?;
-      final url = result['verification_url'] as String?;
+      final rawUrl = result['verification_url'] as String?;
       final code = result['user_code'] as String?;
-      if (session == null || url == null) throw StateError('Unsupported flow.');
+      final uri = rawUrl == null ? null : Uri.tryParse(rawUrl);
+      if (session == null ||
+          uri == null ||
+          !const {'http', 'https'}.contains(uri.scheme) ||
+          uri.host.isEmpty ||
+          uri.userInfo.isNotEmpty) {
+        throw StateError('Unsafe or unsupported verification URL.');
+      }
       _oauthProvider = provider;
       _oauthSession = session;
-      if (kIsWeb) web.window.open(url, '_blank');
-      if (mounted) {
-        setState(
-          () => _message = code == null
-              ? 'Finish signing in in the browser.'
-              : 'Enter code $code in the browser to finish signing in.',
-        );
-      }
+      _oauthUrl = uri.toString();
+      _oauthCode = code;
+      setState(
+        () => _message = code == null
+            ? 'Open the provider sign-in link to continue.'
+            : 'Enter code $code in the provider sign-in page.',
+      );
       final interval = (result['poll_interval'] as num?)?.toInt() ?? 5;
       _oauthTimer?.cancel();
       _oauthTimer = Timer.periodic(
@@ -560,6 +607,8 @@ class _ProviderSettingsPanelState extends State<ProviderSettingsPanel> {
           setState(() {
             _oauthProvider = null;
             _oauthSession = null;
+            _oauthUrl = null;
+            _oauthCode = null;
             _message = status == 'approved'
                 ? 'Provider sign-in completed.'
                 : 'Provider sign-in did not complete. Try again.';

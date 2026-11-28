@@ -86,8 +86,8 @@ void main() {
       });
       expect(jsonDecode(requests[2].body), {'key': 'OPENAI_API_KEY'});
       expect(requests[3].url.queryParameters, {
-        'include_unconfigured': 'true',
-        'refresh': 'true',
+        'include_unconfigured': '1',
+        'refresh': '1',
       });
     },
   );

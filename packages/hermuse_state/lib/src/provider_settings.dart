@@ -1,6 +1,8 @@
 import 'package:hermes_client/hermes_client.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import 'connections.dart';
+import 'model_selection.dart';
 import 'onboarding.dart' show restClientProvider;
 import 'providers.dart' show hermuseDatabaseProvider;
 
@@ -144,19 +146,21 @@ final class ProviderSettingsData {
 @Riverpod(keepAlive: true)
 class ProviderSettings extends _$ProviderSettings {
   late HermesRestClient _rest;
+  late String _profile;
 
   @override
   Future<ProviderSettingsData> build(
     String instanceId, {
     String? profile,
   }) async {
+    _profile = profile ?? 'default';
     _rest = await ref.watch(
-      restClientProvider(instanceId, profile: profile ?? 'default').future,
+      restClientProvider(instanceId, profile: _profile).future,
     );
     return _load();
   }
 
-  Future<void> refresh() => _mutate(() => _load(refreshModels: true));
+  Future<void> refresh() => _mutate(() => _loadAndInvalidateModels());
 
   Future<void> saveCredential(String provider, String value) async {
     final current = state.value;
@@ -176,7 +180,7 @@ class ProviderSettings extends _$ProviderSettings {
     if (value.trim().isEmpty) throw ArgumentError('Credential is empty.');
     await _mutate(() async {
       await _rest.setEnvVar(key, value);
-      return _load(refreshModels: true);
+      return _loadAndInvalidateModels();
     });
   }
 
@@ -190,7 +194,7 @@ class ProviderSettings extends _$ProviderSettings {
     }
     await _mutate(() async {
       await _rest.deleteEnvVar(key);
-      return _load(refreshModels: true);
+      return _loadAndInvalidateModels();
     });
   }
 
@@ -204,7 +208,7 @@ class ProviderSettings extends _$ProviderSettings {
         'provider': provider,
         'model': model,
       });
-      return _load();
+      return _loadAndInvalidateModels(refreshModels: true);
     });
   }
 
@@ -236,7 +240,7 @@ class ProviderSettings extends _$ProviderSettings {
     }
     await _mutate(() async {
       await _rest.disconnectOAuthProvider(provider);
-      return _load(refreshModels: true);
+      return _loadAndInvalidateModels();
     });
   }
 
@@ -248,6 +252,19 @@ class ProviderSettings extends _$ProviderSettings {
       state = AsyncError<ProviderSettingsData>(error, stackTrace);
       rethrow;
     }
+  }
+
+  Future<ProviderSettingsData> _loadAndInvalidateModels({
+    bool refreshModels = true,
+  }) async {
+    final data = await _load(refreshModels: refreshModels);
+    ref.invalidate(connectionCardsProvider(instanceId));
+    for (final provider in data.providers) {
+      ref.invalidate(
+        modelSelectionProvider(instanceId, provider.slug, profile: _profile),
+      );
+    }
+    return data;
   }
 
   Future<ProviderSettingsData> _load({bool refreshModels = false}) async {

@@ -16,10 +16,11 @@ class RelayConfig {
   /// [RelayConfig.fromEnv]; only in-process tests construct it empty.
   final String origin;
 
-  /// Optional root-origin Dashboard listener. Disabled unless both values are
-  /// configured.
+  /// Optional root-origin Dashboard listener. Disabled unless the port, origin,
+  /// and registered upstream URL are all configured.
   final int? dashboardPort;
   final String? dashboardOrigin;
+  final String? dashboardUpstreamUrl;
 
   /// Optional directory holding the built Jaspr site, served same-origin.
   final String? staticDir;
@@ -36,6 +37,7 @@ class RelayConfig {
     this.staticDir,
     this.dashboardPort,
     this.dashboardOrigin,
+    this.dashboardUpstreamUrl,
     this.upstreams = const [],
   });
 
@@ -69,8 +71,11 @@ class RelayConfig {
     final dashboardPortRaw = (env['HERMUSE_RELAY_DASHBOARD_PORT'] ?? '').trim();
     final dashboardOriginRaw = (env['HERMUSE_RELAY_DASHBOARD_ORIGIN'] ?? '')
         .trim();
+    final dashboardUpstreamRaw =
+        (env['HERMUSE_RELAY_DASHBOARD_UPSTREAM_URL'] ?? '').trim();
     int? dashboardPort;
     String? dashboardOrigin;
+    String? dashboardUpstreamUrl;
     if (dashboardPortRaw.isNotEmpty) {
       dashboardPort = int.tryParse(dashboardPortRaw);
       if (dashboardPort == null ||
@@ -97,9 +102,23 @@ class RelayConfig {
       }
       dashboardOrigin = uri.origin;
     }
-    if ((dashboardPort == null) != (dashboardOrigin == null)) {
+    if (dashboardUpstreamRaw.isNotEmpty) {
+      try {
+        dashboardUpstreamUrl = normalizeUpstreamUrl(dashboardUpstreamRaw);
+      } on FormatException catch (e) {
+        throw StateError(
+          'HERMUSE_RELAY_DASHBOARD_UPSTREAM_URL: ${e.message}; refusing to start.',
+        );
+      }
+    }
+    final dashboardConfigCount = [
+      dashboardPort,
+      dashboardOrigin,
+      dashboardUpstreamUrl,
+    ].where((value) => value != null).length;
+    if (dashboardConfigCount != 0 && dashboardConfigCount != 3) {
       throw StateError(
-        'HERMUSE_RELAY_DASHBOARD_PORT and HERMUSE_RELAY_DASHBOARD_ORIGIN must both be set; refusing to start.',
+        'HERMUSE_RELAY_DASHBOARD_PORT, HERMUSE_RELAY_DASHBOARD_ORIGIN, and HERMUSE_RELAY_DASHBOARD_UPSTREAM_URL must all be set together; refusing to start.',
       );
     }
     final staticDir = env['HERMUSE_RELAY_STATIC_DIR']?.trim();
@@ -123,6 +142,7 @@ class RelayConfig {
       staticDir: staticDir == null || staticDir.isEmpty ? null : staticDir,
       dashboardPort: dashboardPort,
       dashboardOrigin: dashboardOrigin,
+      dashboardUpstreamUrl: dashboardUpstreamUrl,
       upstreams: upstreams,
     );
   }

@@ -67,6 +67,7 @@ final class _ProviderSettingsSectionState
             ).notifier,
           )
           .saveCredential(provider, input.text);
+      if (!mounted) return;
       input.clear();
       if (mounted) setState(() => _message = 'Credential saved in Hermes.');
     } catch (_) {
@@ -188,6 +189,7 @@ final class _ProviderSettingsSectionState
             ).notifier,
           )
           .startOAuth(provider);
+      if (!mounted) return;
       final verificationUrl = result['verification_url'] as String?;
       final userCode = result['user_code'] as String?;
       final sessionId = result['session_id'] as String?;
@@ -204,6 +206,7 @@ final class _ProviderSettingsSectionState
         );
       }
       await openExternalUrl(verificationUrl);
+      if (!mounted) return;
       final interval = (result['poll_interval'] as num?)?.toInt() ?? 5;
       _oauthTimer?.cancel();
       _oauthTimer = Timer.periodic(
@@ -493,10 +496,7 @@ final class _ProviderSettingsSectionState
         credential.isPassword &&
         !credential.channelManaged &&
         !credential.custom;
-    final selected = _selectedModels.putIfAbsent(
-      provider.slug,
-      () => data.defaultProvider == provider.slug ? data.defaultModel : '',
-    );
+    final selected = _selectedModel(provider, data);
     return Padding(
       padding: const EdgeInsets.only(bottom: YsSpace.md),
       child: DecoratedBox(
@@ -604,6 +604,20 @@ final class _ProviderSettingsSectionState
         ),
       ),
     );
+  }
+
+  String _selectedModel(
+    ProviderModelOption provider,
+    ProviderSettingsData data,
+  ) {
+    final current =
+        _selectedModels[provider.slug] ??
+        (data.defaultProvider == provider.slug ? data.defaultModel : '');
+    final selected = provider.models.contains(current)
+        ? current
+        : provider.models.firstOrNull ?? '';
+    _selectedModels[provider.slug] = selected;
+    return selected;
   }
 
   Widget _oauthRow(

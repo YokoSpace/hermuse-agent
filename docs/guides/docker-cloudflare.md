@@ -113,6 +113,7 @@ docker compose up -d --force-recreate relay tailscale
 ```dotenv
 HERMUSE_RELAY_DASHBOARD_PORT=8788
 HERMUSE_RELAY_DASHBOARD_ORIGIN=https://<実際のHTTPS名>:8443
+HERMUSE_RELAY_DASHBOARD_UPSTREAM_URL=http://hermes:9119
 TS_SERVE_CONFIG=/config/serve-dashboard.json
 ```
 
@@ -124,15 +125,16 @@ Relay と Tailscale を再作成します。通常のアプリ入口は引き続
 docker compose up -d --force-recreate relay tailscale
 ```
 
-Hermuse Agent の Settings で該当 instance の Dashboard URL に
-`HERMUSE_RELAY_DASHBOARD_ORIGIN` と同じ origin を保存し、Dashboard を開きます。
-登録した instance をクエリで選んだ後は、静的ファイル・REST・WebSocket・redirect を
-root path のまま中継します。HTML の書き換えや別 proxy は不要です。Dashboard 側の
-Hermes 認証は引き続き必要です。ポート 8443 も Serve の HTTPS です。公式 CLI は
+`HERMUSE_RELAY_DASHBOARD_UPSTREAM_URL` は、Relay に登録済みの upstream と完全一致させます。
+このDashboard originは指定した1つのupstreamに固定されます。Settings URLに含まれるinstance IDは
+一致確認にだけ使われ、選択cookieやqueryによるupstream切替はできません。静的ファイル・REST・
+WebSocket・redirectはroot pathのまま中継し、Hermes認証も引き続き必要です。
+別instanceは、そのinstance用upstream URLと別originを持つ独立Relay/listenerへ設定してください。
+通常のHermuse multi-instance接続はこの制約を受けません。ポート8443もServeのHTTPSです。公式 CLI は
 `tailscale serve --https=8443 <target>` 形式をサポートします。
 
 無効にするには `.env` の `HERMUSE_RELAY_DASHBOARD_PORT` と
-`HERMUSE_RELAY_DASHBOARD_ORIGIN` を空にし、`TS_SERVE_CONFIG` を既定の
+`HERMUSE_RELAY_DASHBOARD_ORIGIN`、`HERMUSE_RELAY_DASHBOARD_UPSTREAM_URL` を空にし、`TS_SERVE_CONFIG` を既定の
 `/config/serve.json` に戻します。Serve の追加 endpoint も削除します。
 
 ```sh
@@ -172,6 +174,7 @@ http://relay:8787
 ```dotenv
 HERMUSE_RELAY_DASHBOARD_PORT=8788
 HERMUSE_RELAY_DASHBOARD_ORIGIN=https://dashboard.example.com
+HERMUSE_RELAY_DASHBOARD_UPSTREAM_URL=http://hermes:9119
 ```
 
 Cloudflare の同じ Tunnel で **Networking → Tunnels → Routes → Add route → Published application**

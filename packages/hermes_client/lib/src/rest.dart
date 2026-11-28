@@ -189,8 +189,8 @@ final class HermesRestClient {
     bool includeUnconfigured = false,
     bool refresh = false,
   }) => getJson('/api/model/options', {
-    'include_unconfigured': '$includeUnconfigured',
-    'refresh': '$refresh',
+    'include_unconfigured': includeUnconfigured ? '1' : '0',
+    'refresh': refresh ? '1' : '0',
   });
 
   Future<Map<String, Object?>> setModel(Map<String, Object?> body) =>

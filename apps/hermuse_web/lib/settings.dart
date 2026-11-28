@@ -442,6 +442,7 @@ class _HermuseSettingsState extends State<HermuseSettings> {
               ),
           ]),
           ProviderSettingsPanel(
+            key: ValueKey('${component.instanceId}:${component.profile}'),
             instanceId: component.instanceId,
             profile: component.profile,
           ),

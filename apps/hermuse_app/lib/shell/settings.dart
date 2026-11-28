@@ -262,6 +262,9 @@ final class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                         const SizedBox(height: YsSpace.lg),
                         ProviderSettingsSection(
+                          key: ValueKey(
+                            '${widget.instanceId}:${widget.profile}',
+                          ),
                           instanceId: widget.instanceId,
                           profile: widget.profile,
                         ),

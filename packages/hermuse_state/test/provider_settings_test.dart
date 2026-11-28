@@ -146,7 +146,7 @@ void main() {
             .single
             .url
             .queryParameters,
-        {'include_unconfigured': 'true', 'refresh': 'false', 'profile': 'work'},
+        {'include_unconfigured': '1', 'refresh': '0', 'profile': 'work'},
       );
 
       await container
@@ -174,7 +174,7 @@ void main() {
       expect(
         requests
             .where((request) => request.url.path == '/api/model/options')
-            .any((request) => request.url.queryParameters['refresh'] == 'true'),
+            .any((request) => request.url.queryParameters['refresh'] == '1'),
         true,
       );
       expect(await db.readSetting('OPENAI_API_KEY'), isNull);
