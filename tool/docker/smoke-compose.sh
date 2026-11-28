@@ -30,7 +30,12 @@ echo 'compose config: PASS'
 docker compose -f compose.yaml -f compose.agent-computer.yaml config --format json |
   python3 -c 'import json,sys; s=json.load(sys.stdin)["services"]; sockets=lambda n:[v for v in s[n].get("volumes",[]) if v.get("target")=="/var/run/docker.sock"]; assert len(sockets("hermes")) == 1 and not sockets("relay")'
 echo 'agent-computer override: Docker socket mounted only to Hermes'
-compose up -d --build hermes relay
+if docker image inspect "$HERMES_IMAGE" >/dev/null 2>&1; then
+  echo "expected unused Hermes image tag before first up: $HERMES_IMAGE" >&2
+  exit 1
+fi
+echo 'Hermes image tag is absent before first up'
+compose up -d --build --scale cloudflared=0
 
 container=$(compose ps -q hermes)
 attempt=0

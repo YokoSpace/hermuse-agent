@@ -1,50 +1,50 @@
-# Run Hermuse with Docker Compose and Cloudflare Tunnel
+# Docker Compose と Cloudflare Tunnel で導入する
 
-This is the recommended self-hosted installation. Compose builds the pinned
-Hermes Agent image and the Hermuse Web/Relay image from source. A remotely
-managed Cloudflare Tunnel publishes only the Relay; Hermes has no host port or
-public Tunnel route.
+セルフホスト環境での推奨導入方法です。Compose が pinned revision の
+Hermes Agent と Hermuse Web/Relay をソースからビルドし、remotely managed
+Cloudflare Tunnel は Relay だけを公開します。Hermes は内部ネットワークに
+とどまり、ホストポートは公開しません。
 
-## Requirements
+## 必要条件
 
-- A Linux server with Docker Engine, the Docker Compose v2 plugin, BuildKit, and
-  outbound HTTPS access to fetch the pinned sources and build dependencies.
-- A Cloudflare account with an active domain and a remotely managed Tunnel.
-- Linux `amd64` or `arm64` targets. Hermes and the Relay cross-compile workflow
-  support both; this Compose build was smoke-tested on `amd64` only. The Flutter
-  SDK checksum pins a Linux `amd64` builder, so an `arm64` host needs Buildx with
-  amd64 emulation (QEMU) for the source-build stage.
-- Disk space for the first build and the Hermes data volume. The first source
-  build downloads the Flutter SDK and Hermes build dependencies.
+- Linux サーバー、Docker Engine、Docker Compose v2 plugin、BuildKit、および
+  pinned source/build dependencies を取得できる outbound HTTPS 接続。
+- Cloudflare account、利用可能な domain、remotely managed Tunnel。
+- Linux `amd64` または `arm64` の実行環境。Hermes upstream と Relay の
+  cross-compile workflow は両方に対応しますが、この Compose build は
+  `amd64` のみ検証しています。Flutter SDK は Linux `amd64` 版を使うため、
+  `arm64` host では source build に Buildx と amd64 emulation (QEMU) が必要です。
+- 初回 build と Hermes data volume に十分な disk space。初回は Flutter SDK と
+  Hermes build dependencies を取得します。
 
-The standard Compose file does not publish host ports and does not mount the
-Docker socket. The Tunnel needs outbound connectivity to Cloudflare; Hermes
-needs outbound connectivity to the model provider you configure.
+標準 Compose は host port を公開せず、Docker socket も mount しません。
+Tunnel は Cloudflare への outbound 接続を、Hermes は選択した model provider
+への outbound 接続を必要とします。
 
-## Configure and start
+## 設定と起動
 
-1. Clone this repository on the server, then create a private environment file:
+1. サーバーでこの repository を clone し、秘密情報用の環境ファイルを作成します。
 
    ```sh
    cp .env.example .env
    chmod 600 .env
    ```
 
-2. Edit `.env`. Set `HERMUSE_RELAY_ORIGIN` to the exact HTTPS origin you will
-   publish (no path or trailing slash), choose strong unique values for
-   `HERMUSE_RELAY_ADMIN_TOKEN` and the Hermes dashboard username/password, and
-   provide the remotely managed Tunnel token as `CLOUDFLARE_TUNNEL_TOKEN`.
-   Do not commit `.env` or place secrets in command history.
+2. `.env` の `HERMUSE_RELAY_ORIGIN` を公開予定の HTTPS origin と完全一致させます
+   (path と末尾の slash は付けません)。`HERMUSE_RELAY_ADMIN_TOKEN` と Hermes
+   dashboard の username/password には、それぞれ十分に強く異なる値を設定し、
+   remotely managed Tunnel token を `CLOUDFLARE_TUNNEL_TOKEN` に設定します。
+   `.env` を commit したり、secret を command history に残したりしないでください。
 
-3. Create the remotely managed Tunnel in the Cloudflare dashboard. Cloudflare's
-   [Create a tunnel (dashboard)](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/get-started/create-remote-tunnel/)
-   guide starts at **Networking → Tunnels** and supplies the token used by the
-   `cloudflared` service. Keep the tunnel remotely managed; Compose does not
-   mount a local tunnel configuration file. Cloudflare documents the
-   `TUNNEL_TOKEN` environment variable and token rotation in its
-   [tunnel-token reference](https://developers.cloudflare.com/tunnel/reference/tunnel-tokens/).
+3. Cloudflare dashboard で remotely managed Tunnel を作成します。
+   [トンネル作成ガイド](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/get-started/create-remote-tunnel/)
+   の **Networking → Tunnels** から作成し、発行された token を `.env` に設定します。
+   Compose はローカル Tunnel 設定ファイルを mount しません。
+   `TUNNEL_TOKEN` 環境変数と token の更新は
+   [公式リファレンス](https://developers.cloudflare.com/tunnel/reference/tunnel-tokens/)
+   を参照してください。
 
-4. Build and start the stack:
+4. build して起動します。
 
    ```sh
    docker compose up -d --build
@@ -52,90 +52,85 @@ needs outbound connectivity to the model provider you configure.
    docker compose logs -f hermes relay cloudflared
    ```
 
-   Compose builds Hermes from the pinned revision in `HERMES_REVISION` using
-   the upstream Dockerfile, then builds Web and Relay using the repository's
-   checksum-pinned Flutter SDK. The first run can take several minutes. The
-   `hermes-init` one-shot service prepares the plugin before the Hermes
-   dashboard starts.
+   Hermes は `HERMES_REVISION` で指定した pinned source と upstream Dockerfile
+   から build します。Web/Relay は repository 内の checksum-pinned Flutter SDK
+   から build します。初回 build には数分かかる場合があります。`hermes-init`
+   が plugin を準備してから Hermes dashboard が起動します。
 
-## Publish the app through the Tunnel
+## Tunnel からアプリを公開する
 
-In the Cloudflare dashboard, open **Networking → Tunnels**, select the Tunnel,
-then **Routes → Add route → Published application**. Set the public hostname to
-the hostname in `HERMUSE_RELAY_ORIGIN`, and set the service URL to:
+Cloudflare dashboard で **Networking → Tunnels** を開き、対象 Tunnel の
+**Routes → Add route → Published application** を選びます。Public hostname は
+`HERMUSE_RELAY_ORIGIN` の hostname、service URL は次の値にします。
 
 ```text
 http://relay:8787
 ```
 
-This service name is reachable because `cloudflared` and Relay share the
-`edge` Compose network. Hermes is attached only to the separate `backend`
-network shared with Relay. There are no `ports:` mappings in the Compose stack;
-do not add a Tunnel route for Hermes or publish port 9119 on the host.
+`cloudflared` と Relay は `edge` Compose network を共有するため、この service
+name で接続できます。Hermes は Relay とだけ `backend` network を共有します。
+Compose に `ports:` mapping はありません。Hermes 用 Tunnel route を追加したり、
+port 9119 を host に公開したりしないでください。
 
-Cloudflare supports proxied WebSocket connections. Check that WebSockets are
-enabled under **Network → WebSockets** if the account has changed the default;
-the Hermuse chat connection uses the same public hostname. See Cloudflare's
-[WebSockets documentation](https://developers.cloudflare.com/network/websockets/).
+Cloudflare proxy は WebSocket をサポートします。account 側で default を変更した
+場合は **Network → WebSockets** が有効か確認してください。Hermuse の chat は
+同じ public hostname を使います。
+[Cloudflare WebSocket documentation](https://developers.cloudflare.com/network/websockets/)
+を参照してください。
 
-To protect the public app with Cloudflare Access, create a **Self-hosted**
-Access application for the app hostname and add an Allow policy for the users
-who should reach it **before** publishing the route. In the route's **Additional
-application settings**, enable **Protect with Access** and set the account team
-name and the Access application's AUD. This asks `cloudflared` to validate the
-Access JWT before forwarding it. Keep the hostname routed to Relay; Hermes
-remains internal and gets no separate Access or Tunnel route. Access is an
-additional gate, not a replacement for Relay's exact
-`HERMUSE_RELAY_ORIGIN` check or Hermes dashboard authentication.
+Cloudflare Access を使う場合は、公開する app hostname に **Self-hosted** Access
+application を作成し、アクセスを許可する user 用の Allow policy を設定します。
+route を公開する前に作成してください。route の **Additional application settings**
+で **Protect with Access** を有効にし、account team name と Access application の
+AUD を設定します。これにより `cloudflared` が Access JWT を検証します。保護する
+のは app hostname だけです。backend は内部のままにして Hermes 用 hostname/route を
+作成しないでください。Access は Relay の厳密な `HERMUSE_RELAY_ORIGIN` 検証や
+Hermes dashboard authentication の代替ではありません。
 
-Validate an Access setup by confirming a request without an allowed Access
-session is denied, then signing in with an allowed identity and checking the
-app login and WebSocket connection. For a remotely managed Tunnel, Cloudflare's
-reference guide also recommends checking the saved route for
-`originRequest.access.required: true`, the expected `teamName`, and the
-application's `audTag`. See
-[Publish a self-hosted application](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/)
-and the [identity-gated Tunnel profile](https://developers.cloudflare.com/reference-architecture/design-guides/identity-gated-edge/).
+Access を検証するには、許可済み Access session がない request が拒否されることを
+確認し、許可 identity でサインインした後に app login と WebSocket 接続を確認します。
+Cloudflare の remotely managed Tunnel では、保存した route の
+`originRequest.access.required: true`、`teamName`、application の `audTag` も確認します。
+[Self-hosted application の公開手順](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/)
+と[identity-gated Tunnel のガイド](https://developers.cloudflare.com/reference-architecture/design-guides/identity-gated-edge/)
+を参照してください。
 
-## First login and model provider
+## 初回ログインとモデルプロバイダー
 
-Open the public app hostname after the Tunnel reports Healthy. Add the Hermes
-instance with the internal URL `http://hermes:9119`; the browser sends that URL
-to Relay for resolution, and Relay connects to the Docker DNS name. Sign in to
-the Hermes dashboard with the username/password from `.env` when prompted.
+Tunnel が Healthy になったら public app hostname を開き、Hermes instance として
+`http://hermes:9119` を登録します。browser はこの URL を Relay に送り、Relay が
+Docker DNS name を解決します。prompt が表示されたら `.env` の Hermes dashboard
+username/password でサインインします。
 
-The pinned Hermes dashboard is enabled with Basic Auth because it binds to
-`0.0.0.0` inside the backend network. Configure the model provider after first
-boot with Hermes' provider selector:
+Hermes dashboard は backend network 内で `0.0.0.0` に bind するため、pinned Hermes
+image の Basic Auth を有効にしています。初回起動後、Hermes の provider selector で
+model provider を設定します。
 
 ```sh
 docker compose exec -it hermes hermes model
 ```
 
-Choose a provider and model in the Hermes prompts. Hermes stores provider
-configuration and credentials under its persistent home (`/opt/data`); use
-Hermes' supported provider setup rather than putting an API key in this
-repository's `.env.example`. Starting the containers and running the local
-smoke checks does not call an external model provider.
+Hermes の prompt で provider と model を選びます。provider 設定と credentials は
+永続化された Hermes home (`/opt/data`) に保存されます。API key を `.env.example` や
+repository に記載せず、Hermes がサポートする provider 設定を使用してください。
+local smoke は外部 model provider を呼び出しません。
 
-## Plugin, profiles, and agent computer
+## プラグイン、profiles、agent computer
 
-Hermes stores profiles, provider configuration, plugin configuration, and
-Hermuse data under `/opt/data`, backed by the named volume
-`HERMES_DATA_VOLUME` (default `hermuse-hermes-data`). The pinned upstream image
-reconciles profile gateway services from persisted profile state when it
-restarts. Its dashboard and gateways are supervised inside the Hermes
-container; do not replace the upstream entrypoint or set Compose `init: true`.
+Hermes は profiles、provider/plugin configuration と Hermuse data を `/opt/data`
+以下に保存します。named volume の既定名は `hermuse-hermes-data` (`HERMES_DATA_VOLUME`)
+です。pinned upstream image は再起動時に保存済み profile state から gateway service
+を調整します。dashboard と gateway は Hermes container 内で supervise されます。
+upstream entrypoint を置き換えたり Compose `init: true` を指定したりしないでください。
 
-On a new volume, `hermes-init` copies `hermes-plugin/hermuse` into
-`/opt/data/plugins/hermuse`, enables the plugin, and registers its jobs. The
-copy is staged and renamed into place; a pending marker lets an interrupted
-first boot finish on the next start. If a valid Hermuse plugin already exists
-in the volume, the initializer leaves its code, enable/disable choice, jobs,
-and user data untouched. A conflicting non-Hermuse plugin path stops startup
-instead of overwriting it.
+新規 volume では `hermes-init` が `hermes-plugin/hermuse` を
+`/opt/data/plugins/hermuse` へ copy し、plugin を有効化して jobs を登録します。
+copy は staging directory で準備してから配置し、中断時には pending marker を使って
+次回起動で処理を完了します。volume 内に有効な Hermuse plugin がすでにあれば、既存の
+plugin code、enable/disable の選択、jobs、user data を変更しません。競合する既存
+plugin path は上書きせず、起動を停止します。
 
-To update the plugin intentionally, stop Hermes and run the explicit updater:
+plugin code を明示的に更新する場合は Hermes を停止して updater を実行します。
 
 ```sh
 docker compose stop hermes
@@ -144,32 +139,39 @@ docker compose run --rm --no-deps hermes-init \
 docker compose up -d
 ```
 
-The updater saves the previous plugin code under
-`/opt/data/backups/plugins/`, replaces only the plugin directory, and does not
-modify `/opt/data/hermuse`, provider credentials, profile files, or enabled
-jobs. Restart Hermes to load the updated code. Run `hermes hermuse enable`
-explicitly only if you want to refresh the job specifications; the plugin's
-documented command preserves paused jobs.
+updater は以前の plugin code を `/opt/data/backups/plugins/` に保存してから plugin
+directory だけを置き換えます。`/opt/data/hermuse`、provider credentials、profile files、
+enabled jobs は変更しません。新しい code を読み込むには Hermes を再起動します。
+job specification を更新したい場合のみ `hermes hermuse enable` を明示的に実行します。
+plugin の公式 command は paused jobs を保持します。
 
-Agent computer is optional. It is not needed for dashboard, gateway, chat, or
-the other Hermuse surfaces. The standard stack does not give any container the
-Docker socket. On a Linux Docker Engine host, opt in only if you accept the
-host-level privilege by adding the override:
+### agent computer の利用制限
 
-```sh
-docker compose -f compose.yaml -f compose.agent-computer.yaml up -d
-```
+標準 Compose は Docker socket を mount せず、computer 機能も有効にしません。
+`compose.agent-computer.yaml` は明示 opt-in で Hermes に socket を渡しますが、**socket
+mount だけではこの Compose 構成で computer の HTTP/CDP 接続は成立しません**。
 
-This mounts the host socket into **Hermes only**. The computer setup is a
-separate action in the app; do not enable it before the override is running.
-The Relay never receives Docker socket access. Other Docker hosts may need a
-different `DOCKER_SOCKET_PATH`.
+理由は、現行 `DockerComputerRuntime.ensure_running` が computer container の CDP/screen
+port を host の `127.0.0.1` に publish し、`_wait_for_cdp`、`_cdp`、`_screen_url` も
+Hermes process の `127.0.0.1` に接続するためです。Hermes は Compose bridge network 内
+なので、その loopback は Docker host の loopback ではありません。socket mount により
+Docker API に接続できても、この HTTP 経路は補われません。
 
-## Back up, update, stop, and recover
+また、検証時は `ghcr.io/yokospace/hermuse-computer:0.5.0` の pull が `unauthorized` で
+失敗しました。plugin bootstrap は pull 失敗時にローカル build へ fallback する実装ですが、
+この環境では fallback build と computer の browser/screen 動作を検証していません。
+そのため、この Compose 導入で agent computer を使う構成は現在サポート対象外です。
+socket mount は host Docker daemon に強い権限を与えるため、機能を使えると見込んで
+override を有効にしないでください。コンテナ内で使うには、内部 network 上で CDP と
+screen endpoint を安全に解決する runtime 対応が別途必要です。Hermes を直接 host 上で
+実行する既存手順については[agent computer ガイド](agent-computer.md)を参照してください。
 
-Stop the services before taking a consistent backup. This archives the entire
-Hermes home, including profiles, auth/configuration, the plugin, and Hermuse
-data; keep the archive outside the named volume:
+## バックアップ、更新、停止、復旧
+
+一貫性のある backup のため、保存前に service を停止します。この方法では profiles、
+auth/configuration、plugin、Hermuse data を含む Hermes home 全体を archive します。
+credentials を含むため、`backups/` を安全な場所として管理してください。この directory
+と `.env` は Git と Docker build context から除外されています。
 
 ```sh
 mkdir -p backups
@@ -180,7 +182,9 @@ docker compose run --rm --no-deps --entrypoint /bin/sh hermes \
 docker compose up -d
 ```
 
-Update `cloudflared` and rebuild source images with:
+`cloudflared` は安定版 `2026.11.2` と検証済み image digest に固定されています。更新時は
+Cloudflare の安定版 release と digest を確認し、`compose.yaml` の tag/digest を一緒に
+変更してから実行します。
 
 ```sh
 docker compose pull cloudflared
@@ -188,13 +192,12 @@ docker compose build --pull
 docker compose up -d
 ```
 
-The Hermes source revision is fixed by
-`HERMES_REVISION`; only change it deliberately. The named volume is not removed
-by `docker compose down`; **do not use `docker compose down -v`** unless you
-intend to delete Hermes data.
+Hermes source revision は `HERMES_REVISION` で固定しています。意図して更新する場合のみ
+変更してください。`docker compose down` は named volume を削除しません。
+`docker compose down -v` は Hermes data を削除するため、意図した場合以外は使わないでください。
 
-To recover without overwriting the current volume, restore the archive to a new
-empty volume, then point Compose at it:
+現在の volume を上書きせず復旧するには、新しい空 volume に archive を展開してから
+Compose が使う volume 名を切り替えます。
 
 ```sh
 docker volume create hermuse-hermes-data-restore
@@ -206,27 +209,22 @@ docker compose run --rm --no-deps \
 HERMES_DATA_VOLUME=hermuse-hermes-data-restore docker compose up -d
 ```
 
-Keep the old volume until the restored instance is verified. The Relay's
-upstream registry is seeded from Compose on startup, so a separate Relay DB
-volume is unnecessary for this fixed single-upstream deployment. Relay session
-cookies are in memory; a Relay restart requires signing into Hermes again.
+復旧した instance を確認するまで旧 volume は保持してください。この固定 single-upstream
+deployment では Relay registry は Compose 起動時に登録されるため、Relay DB 用の別 volume
+は不要です。Relay session cookie は memory 上にあるため、Relay restart 後は Hermes に
+再ログインしてください。
 
-## Troubleshooting
+## トラブルシューティング
 
-- **Tunnel is healthy but app is unavailable:** confirm the Published
-  application service is `http://relay:8787`, and the Tunnel and Relay are on
-  the same Compose project/network.
-- **Relay rejects requests:** `HERMUSE_RELAY_ORIGIN` must exactly match the
-  public HTTPS origin, including hostname and port if nonstandard. Do not relax
-  the Relay Origin or admin-token checks.
-- **Hermes authentication fails:** verify the dashboard username/password
-  variables and check `docker compose logs hermes relay`. The upstream URL is
-  `http://hermes:9119`, not a host-published address.
-- **A WebSocket fails:** check Cloudflare's WebSockets setting and Access
-  policy, then verify `Origin` is the same public hostname as
-  `HERMUSE_RELAY_ORIGIN`.
-- **Plugin bootstrap reports a stale lock:** stop the stack, confirm no
-  `hermes-init` container is running, then remove only
-  `/opt/data/.hermuse-compose-bootstrap-lock` from the Hermes volume and retry.
+- **Tunnel は Healthy だが app が利用できない:** Published application service が
+  `http://relay:8787` であること、Tunnel と Relay が同じ Compose project/network にあることを確認します。
+- **Relay が request を拒否する:** `HERMUSE_RELAY_ORIGIN` は public HTTPS origin と完全一致させます。
+  hostname と非標準 port を含め、Relay の Origin/admin-token check を緩めないでください。
+- **Hermes authentication に失敗する:** dashboard username/password を確認し、
+  `docker compose logs hermes relay` を確認します。upstream URL は `http://hermes:9119` です。
+- **WebSocket が失敗する:** Cloudflare WebSockets setting と Access policy を確認し、
+  `Origin` が `HERMUSE_RELAY_ORIGIN` と同じ public hostname であることを確認します。
+- **plugin bootstrap が stale lock を報告する:** stack を停止して `hermes-init` が動いていないことを確認し、
+  Hermes volume 内の `/opt/data/.hermuse-compose-bootstrap-lock` だけを削除して再試行します。
 
-For the legacy/manual server path, see [Set up Hermuse with Hermes on a server](server.md).
+従来の手動 server 手順は[Hermes を使ったサーバー設定ガイド](server.md)を参照してください。

@@ -1,13 +1,13 @@
 #!/bin/sh
 set -eu
 
-home=${HERMES_HOME:-/opt/data}
-plugins="$home/plugins"
+hermes_home=${HERMES_HOME:-/opt/data}
+plugins="$hermes_home/plugins"
 destination="$plugins/hermuse"
 source=${HERMUSE_PLUGIN_SOURCE:-/opt/hermuse-plugin}
-state="$home/.hermuse-compose-bootstrap-v1"
-pending="$home/.hermuse-compose-bootstrap-pending"
-lock="$home/.hermuse-compose-bootstrap-lock"
+state="$hermes_home/.hermuse-compose-bootstrap-v1"
+pending="$hermes_home/.hermuse-compose-bootstrap-pending"
+lock="$hermes_home/.hermuse-compose-bootstrap-lock"
 mode=${1:-init}
 temporary=
 
@@ -23,7 +23,7 @@ cleanup() {
   rmdir "$lock" 2>/dev/null || true
 }
 
-mkdir -p "$home"
+mkdir -p "$hermes_home"
 if ! mkdir "$lock" 2>/dev/null; then
   echo "Hermuse plugin bootstrap is already running or left a lock at $lock." >&2
   exit 1
@@ -36,7 +36,7 @@ if [ "$mode" = "--update" ]; then
     echo "Update requires an existing Hermuse plugin and a valid source." >&2
     exit 1
   fi
-  backup_root="$home/backups/plugins"
+  backup_root="$hermes_home/backups/plugins"
   mkdir -p "$backup_root"
   backup="$backup_root/hermuse-$(date -u +%Y%m%dT%H%M%SZ)-$$"
   cp -a "$destination" "$backup"
