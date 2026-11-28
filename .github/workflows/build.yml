@@ -161,6 +161,7 @@ jobs:
           for file in "${scripts[@]}"; do
             if head -n 1 "$file" | grep -Eq '^#!.*[/ ]sh( |$)'; then sh -n "$file"; else bash -n "$file"; fi
           done
+          bash tool/release/test_release_origin.sh
           actionlint -shellcheck "$(command -v shellcheck)"
           python3 -m py_compile packaging/smoke/*.py packaging/smoke/guest/*.py
 

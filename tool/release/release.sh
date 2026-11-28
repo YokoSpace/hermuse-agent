@@ -183,7 +183,7 @@ check_origin() {
   url=$(git remote get-url origin 2>/dev/null) || die "this checkout has no 'origin' remote"
   slug=${url%.git}
   slug=${slug#*github.com[:/]}
-  [ "$slug" = "$REPO" ] || die "origin is $url: releases are cut in $REPO"
+  [ "${slug,,}" = "${REPO,,}" ] || die "origin is $url: releases are cut in $REPO"
 }
 
 fetch_origin() {
@@ -733,4 +733,6 @@ main() {
   esac
 }
 
-main "$@"
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi
