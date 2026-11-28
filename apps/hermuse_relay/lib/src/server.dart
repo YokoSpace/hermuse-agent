@@ -236,6 +236,7 @@ Future<Response> _proxyToUpstream(
       upstream,
       target,
       expectedOrigin: expectedOrigin,
+      dashboardOrigin: dashboardOrigin,
     );
   }
   return _proxyHttp(
@@ -299,10 +300,15 @@ bool _isWsUpgrade(Request request) {
 
 /// Builds the `Set-Cookie` header for a relay session. [isSecure] enables the
 /// Secure attribute (only when served over https).
-String sessionSetCookie(String sessionId, {required bool isSecure}) {
+String sessionSetCookie(
+  String sessionId, {
+  required bool isSecure,
+  bool dashboard = false,
+}) {
   final secure = isSecure ? '; Secure' : '';
-  return '$sessionCookieName=$sessionId; Path=/; HttpOnly$secure; '
-      'SameSite=Strict';
+  final name = dashboard ? dashboardSessionCookieName : sessionCookieName;
+  final sameSite = dashboard ? 'Lax' : 'Strict';
+  return '$name=$sessionId; Path=/; HttpOnly$secure; SameSite=$sameSite';
 }
 
 /// Bearer check with constant-time comparison (length + xor accumulation).
@@ -358,6 +364,9 @@ Future<Response> _proxyHttp(
   // traffic cannot grow the jar.
   var sessionId = CookieJar.sessionIdFromCookieHeader(
     request.headers['cookie'],
+    cookieName: dashboardOrigin == null
+        ? sessionCookieName
+        : dashboardSessionCookieName,
   );
   if (!jar.lookup(sessionId)) sessionId = null;
   String? newSessionCookie;
@@ -419,7 +428,11 @@ Future<Response> _proxyHttp(
           request.requestedUri.scheme == 'https' ||
           (request.headers['x-forwarded-proto']?.split(',').first.trim() ==
               'https');
-      newSessionCookie = sessionSetCookie(sessionId, isSecure: tls);
+      newSessionCookie = sessionSetCookie(
+        sessionId,
+        isSecure: tls,
+        dashboard: dashboardOrigin != null,
+      );
     }
     jar.store(sessionId, upstream.id, target, setCookies);
   }
@@ -477,6 +490,7 @@ Future<Response> _proxyWs(
   Upstream upstream,
   Uri httpTarget, {
   required String expectedOrigin,
+  String? dashboardOrigin,
 }) async {
   // shelf_web_socket enforces allowedOrigins itself (403 on mismatch); this
   // explicit check keeps the behaviour visible and testable at this layer.
@@ -486,6 +500,9 @@ Future<Response> _proxyWs(
   }
   final cookieSession = CookieJar.sessionIdFromCookieHeader(
     request.headers['cookie'],
+    cookieName: dashboardOrigin == null
+        ? sessionCookieName
+        : dashboardSessionCookieName,
   );
   final sessionId = jar.lookup(cookieSession) ? cookieSession : null;
   final wsTarget = httpTarget.replace(

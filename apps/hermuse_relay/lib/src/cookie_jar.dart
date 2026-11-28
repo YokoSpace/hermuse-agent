@@ -8,6 +8,7 @@ import 'dart:math';
 
 /// Name of the opaque relay session cookie set on the browser.
 const sessionCookieName = 'hermuse_relay_sid';
+const dashboardSessionCookieName = 'hermuse_relay_dashboard_sid';
 
 /// Sessions idle for longer than this are dropped.
 const sessionIdleTimeout = Duration(hours: 12);
@@ -58,12 +59,15 @@ class CookieJar {
   CookieJar({Random? random}) : _random = random ?? Random.secure();
 
   /// Returns the session id from a `Cookie` header value, or `null`.
-  static String? sessionIdFromCookieHeader(String? header) {
+  static String? sessionIdFromCookieHeader(
+    String? header, {
+    String cookieName = sessionCookieName,
+  }) {
     if (header == null) return null;
     for (final part in header.split(';')) {
       final idx = part.indexOf('=');
       if (idx < 0) continue;
-      if (part.substring(0, idx).trim() == sessionCookieName) {
+      if (part.substring(0, idx).trim() == cookieName) {
         final value = part.substring(idx + 1).trim();
         if (value.isNotEmpty) return value;
       }

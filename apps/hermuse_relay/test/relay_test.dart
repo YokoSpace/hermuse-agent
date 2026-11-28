@@ -434,6 +434,8 @@ void main() {
     expect(root.statusCode, 200);
     expect(root.body, 'dashboard-root');
     final sessionCookie = root.headers['set-cookie']!;
+    expect(sessionCookie, contains('$dashboardSessionCookieName='));
+    expect(sessionCookie, contains('SameSite=Lax'));
     expect(sessionCookie, isNot(contains('hermuse_dashboard_instance')));
     final cookies = sessionCookie.split(';').first;
 
@@ -581,6 +583,28 @@ void main() {
     );
     expect(firstAgain.body, 'dashboard-root');
     expect(secondAgain.body, 'dashboard-two-root');
+  });
+
+  test('Dashboard and app sessions use distinct cookie names', () {
+    final appCookie = sessionSetCookie('app-session', isSecure: true);
+    final dashboardCookie = sessionSetCookie(
+      'dashboard-session',
+      isSecure: true,
+      dashboard: true,
+    );
+    expect(appCookie, contains('$sessionCookieName=app-session'));
+    expect(appCookie, contains('SameSite=Strict'));
+    expect(dashboardCookie, contains('$dashboardSessionCookieName=dashboard-session'));
+    expect(dashboardCookie, contains('SameSite=Lax'));
+    final browserCookies = '${appCookie.split(';').first}; ${dashboardCookie.split(';').first}';
+    expect(CookieJar.sessionIdFromCookieHeader(browserCookies), 'app-session');
+    expect(
+      CookieJar.sessionIdFromCookieHeader(
+        browserCookies,
+        cookieName: dashboardSessionCookieName,
+      ),
+      'dashboard-session',
+    );
   });
 
   group('normalizeUpstreamUrl', () {
