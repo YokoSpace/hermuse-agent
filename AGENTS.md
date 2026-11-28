@@ -99,7 +99,7 @@ Releases: the maintainer cuts them with `tool/release/release.sh` (release pull 
 ## Validation per area
 
 - Dart/Flutter change: `melos run analyze` + the package's tests (`melos run test:dart` / `test:flutter`).
-- Web change: `jaspr build` in `apps/hermuse_web` on top of analyze + tests; `demo/build.sh` too when the chat shell, scope or `demo/` changes.
+- Web change: `dart test` and `jaspr build` in `apps/hermuse_web` on top of analyze + tests; `demo/build.sh` too when the chat shell, scope or `demo/` changes.
 - Plugin change: `pytest tests/ -q` in `hermes-plugin/hermuse` plus `plugin_assets_test.dart` after re-syncing assets.
 - Contract change: regenerate + `drift_test.dart`.
 - Do not claim checks passed unless they ran; on failure report what failed.
