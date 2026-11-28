@@ -1430,13 +1430,21 @@ def answering():
 def current(item):
     if not image or not DOCKER:
         return False
-    local = docker("image", "inspect", "--format", "{{.Id}}", image)
     config = item.get("Config") or {}
+    configured_image = config.get("Image")
+    legacy_image = image.replace(
+        "ghcr.io/yokospace/hermuse-web:",
+        "ghcr.io/yellow-stick/hermuse-web:",
+        1,
+    )
+    if configured_image not in (image, legacy_image):
+        return False
+    local = docker("image", "inspect", "--format", "{{.Id}}", configured_image)
     host = item.get("HostConfig") or {}
     env = config.get("Env") or []
     secret = "HERMUSE_RELAY_ADMIN_TOKEN="
     return (local.returncode == 0 and running(item) and bound(item)
-            and config.get("Image") == image and item.get("Image") == local.stdout.strip()
+            and item.get("Image") == local.stdout.strip()
             and (host.get("RestartPolicy") or {}).get("Name") == "unless-stopped"
             and host.get("ReadonlyRootfs") is True
             and "HERMUSE_RELAY_ORIGIN=https://" + web in env

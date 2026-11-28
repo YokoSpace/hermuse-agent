@@ -422,6 +422,39 @@ exec /usr/bin/install "${args[@]}"
         expect(await inventory(publish: true), 'HERMUSE_HEALTH_V1:ready');
         expect(await inventory(publish: false), 'HERMUSE_HEALTH_V1:ready');
       });
+
+      test(
+        'a healthy upstream web image is current only at the same version',
+        () async {
+          try {
+            await (await ServerSocket.bind(
+              InternetAddress.loopbackIPv4,
+              webLoopbackPort,
+            )).close();
+          } on SocketException {
+            markTestSkipped('Port $webLoopbackPort is in use on this host.');
+            return;
+          }
+          final deploy = await fixture.run(
+            'printf %s ${shellQuote('T' * 32)} | '
+            '${webDeployScript(web, dashboard, image)}',
+          );
+          expect(deploy.exitCode, 0, reason: '${deploy.stderr}');
+
+          final containerFile = fixture.file('web/container.json');
+          final state = jsonDecode(await containerFile.readAsString()) as List;
+          final container = Map<String, dynamic>.from(state.single as Map);
+          final config = Map<String, dynamic>.from(container['Config'] as Map);
+          config['Image'] = 'ghcr.io/yellow-stick/hermuse-web:0.3.0';
+          container['Config'] = config;
+          await containerFile.writeAsString(jsonEncode([container]));
+          expect(await inventory(publish: false), 'HERMUSE_HEALTH_V1:ready');
+
+          config['Image'] = 'ghcr.io/yellow-stick/hermuse-web:0.2.0';
+          await containerFile.writeAsString(jsonEncode([container]));
+          expect(await inventory(publish: false), 'HERMUSE_HEALTH_V1:repair');
+        },
+      );
     });
   }, skip: Platform.isLinux ? false : 'Linux remote shell recipes');
 }
