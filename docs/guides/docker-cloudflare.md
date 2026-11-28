@@ -294,17 +294,38 @@ docker compose down
 docker compose up -d
 ```
 
-現在の volume を上書きせず復旧するには、新しい空 volume を作り、`.env` の
-`HERMES_DATA_VOLUME` と `HERMUSE_RELAY_DB_VOLUME` を新しい名前に変更して保存してから、
-両方の archive を対応する volume に展開します。Compose が使う名前を `.env` に保持するため、
-復旧後の再起動でも同じデータを使います。
+既存の volume には上書きせず、復旧のたびに日時付きの新しい volume 名を生成します。
+既に存在する名前は使用せず、新しい volume にのみ archive を展開してください。
 
 ```sh
-docker volume create hermuse-hermes-data-restore
-docker volume create hermuse-relay-db-restore
-# .env に次の値を設定して保存します。
-# HERMES_DATA_VOLUME=hermuse-hermes-data-restore
-# HERMUSE_RELAY_DB_VOLUME=hermuse-relay-db-restore
+set -eu
+restore_suffix=$(date -u +%Y%m%dT%H%M%SZ)-$$
+hermes_restore_volume="hermuse-hermes-data-restore-${restore_suffix}"
+relay_restore_volume="hermuse-relay-db-restore-${restore_suffix}"
+
+for restore_volume in "$hermes_restore_volume" "$relay_restore_volume"; do
+  if docker volume inspect "$restore_volume" >/dev/null 2>&1; then
+    printf '復元先 volume が既に存在します: %s\n' "$restore_volume" >&2
+    exit 1
+  fi
+done
+
+docker volume create "$hermes_restore_volume"
+docker volume create "$relay_restore_volume"
+printf 'HERMES_DATA_VOLUME=%s\nHERMUSE_RELAY_DB_VOLUME=%s\n' \
+  "$hermes_restore_volume" "$relay_restore_volume"
+```
+
+出力された2行を `.env` の同名設定に記載して保存してください。次の確認 command は設定された
+volume 名だけを表示します。生成した名前と一致することを確かめてから、archive を展開します。
+
+```sh
+docker compose config --format json | python3 -c \
+  'import json,sys; c=json.load(sys.stdin); print("hermes-data:", c["volumes"]["hermes-data"]["name"]); print("relay-db:", c["volumes"]["relay-db"]["name"])'
+```
+
+```sh
+set -eu
 docker compose run --rm --no-deps \
   --volume "$PWD/backups:/backups:ro" \
   --entrypoint /bin/sh hermes -c \
