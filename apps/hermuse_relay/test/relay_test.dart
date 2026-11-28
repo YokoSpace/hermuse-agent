@@ -516,28 +516,28 @@ void main() {
     },
   );
 
-  test('Dashboard refuses requests after its upstream is deregistered', () async {
-    final deleted = await h.browser.delete(
-      h.relayBase.replace(path: '/admin/upstreams/${h.upstreamId}'),
-      headers: {
-        'authorization': 'Bearer $_adminToken',
-        'origin': _origin,
-      },
-    );
-    expect(deleted.statusCode, 200);
-    final upstreamRequests = h.fake.requestCount;
+  test(
+    'Dashboard refuses requests after its upstream is deregistered',
+    () async {
+      final deleted = await h.browser.delete(
+        h.relayBase.replace(path: '/admin/upstreams/${h.upstreamId}'),
+        headers: {'authorization': 'Bearer $_adminToken', 'origin': _origin},
+      );
+      expect(deleted.statusCode, 200);
+      final upstreamRequests = h.fake.requestCount;
 
-    final httpResponse = await h.browser.get(h.dashboardBase);
-    expect(httpResponse.statusCode, 404);
-    await expectLater(
-      WebSocket.connect(
-        'ws://127.0.0.1:${h.dashboardServer.port}/api/ws',
-        headers: {'Origin': 'https://dashboard.example.invalid'},
-      ),
-      throwsA(isA<WebSocketException>()),
-    );
-    expect(h.fake.requestCount, upstreamRequests);
-  });
+      final httpResponse = await h.browser.get(h.dashboardBase);
+      expect(httpResponse.statusCode, 404);
+      await expectLater(
+        WebSocket.connect(
+          'ws://127.0.0.1:${h.dashboardServer.port}/api/ws',
+          headers: {'Origin': 'https://dashboard.example.invalid'},
+        ),
+        throwsA(isA<WebSocketException>()),
+      );
+      expect(h.fake.requestCount, upstreamRequests);
+    },
+  );
 
   test('two Dashboard origins stay pinned across two browser tabs', () async {
     await h.addSecondDashboard();
@@ -594,9 +594,13 @@ void main() {
     );
     expect(appCookie, contains('$sessionCookieName=app-session'));
     expect(appCookie, contains('SameSite=Strict'));
-    expect(dashboardCookie, contains('$dashboardSessionCookieName=dashboard-session'));
+    expect(
+      dashboardCookie,
+      contains('$dashboardSessionCookieName=dashboard-session'),
+    );
     expect(dashboardCookie, contains('SameSite=Lax'));
-    final browserCookies = '${appCookie.split(';').first}; ${dashboardCookie.split(';').first}';
+    final browserCookies =
+        '${appCookie.split(';').first}; ${dashboardCookie.split(';').first}';
     expect(CookieJar.sessionIdFromCookieHeader(browserCookies), 'app-session');
     expect(
       CookieJar.sessionIdFromCookieHeader(
