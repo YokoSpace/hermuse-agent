@@ -31,18 +31,15 @@ Handler buildHandler({
   Future<Response> proxy(Request request, String id, String rest) async {
     final upstream = registry.byId(id);
     if (upstream == null) return _json(404, {'error': 'unknown upstream'});
-    final target = upstreamTarget(
-      Uri.parse(upstream.baseUrl),
+    return _proxyToUpstream(
+      request,
+      config,
+      jar,
+      httpClient,
+      upstream,
       rest,
-      request.url.query,
+      expectedOrigin: config.origin,
     );
-    if (target == null) return _json(400, {'error': 'invalid path'});
-
-    // WebSocket upgrade on the same prefix: /hermes/<id>/api/ws?...
-    if (_isWsUpgrade(request)) {
-      return _proxyWs(request, config, jar, upstream, target);
-    }
-    return _proxyHttp(request, config, jar, httpClient, upstream, target);
   }
 
   final router = Router()
@@ -74,7 +71,7 @@ Handler buildHandler({
       if (!_isAdmin(request, config)) {
         return _json(401, {'error': 'unauthorized'});
       }
-      final csrf = _checkCsrf(request, config);
+      final csrf = _checkCsrf(request, config, expectedOrigin: config.origin);
       if (csrf != null) return csrf;
       late final Map<String, Object?> body;
       try {
@@ -106,7 +103,7 @@ Handler buildHandler({
       if (!_isAdmin(request, config)) {
         return _json(401, {'error': 'unauthorized'});
       }
-      final csrf = _checkCsrf(request, config);
+      final csrf = _checkCsrf(request, config, expectedOrigin: config.origin);
       if (csrf != null) return csrf;
       if (!registry.remove(id)) return _json(404, {'error': 'unknown id'});
       return _json(200, {'ok': true});
@@ -148,6 +145,110 @@ Handler buildHandler({
     };
   }
   return handler;
+}
+
+/// Builds the opt-in root-origin proxy for one configured upstream Dashboard.
+/// An optional instance query is only an identity check, never a selector.
+Handler buildDashboardHandler({
+  required RelayConfig config,
+  required UpstreamRegistry registry,
+  required CookieJar jar,
+  http.Client? client,
+}) {
+  final origin = config.dashboardOrigin;
+  final upstreamUrl = config.dashboardUpstreamUrl;
+  if (config.dashboardPort == null || origin == null || upstreamUrl == null) {
+    throw StateError('Dashboard listener is not configured.');
+  }
+  final upstream = registry.byUrl(upstreamUrl);
+  if (upstream == null) {
+    throw StateError(
+      'Dashboard upstream $upstreamUrl is not registered; refusing to start.',
+    );
+  }
+  final upstreamId = upstream.id;
+  final httpClient = client ?? http.Client();
+  return (Request request) async {
+    final registeredUpstream = registry.byId(upstreamId);
+    if (registeredUpstream == null) {
+      return _json(404, {'error': 'unknown upstream'});
+    }
+    final query = Map<String, List<String>>.of(request.url.queryParametersAll);
+    final requestedInstances = query.remove('instance');
+    if (requestedInstances != null) {
+      if (requestedInstances.length != 1 ||
+          requestedInstances.single != upstreamId) {
+        return _json(403, {
+          'error': 'Dashboard origin is bound to another instance',
+        });
+      }
+      final path = request.url.path.isEmpty ? '/' : request.url.path;
+      final queryString = query.isEmpty
+          ? ''
+          : Uri(queryParameters: query).query;
+      final location = Uri(
+        path: path,
+        query: queryString.isEmpty ? null : queryString,
+      ).toString();
+      return Response(302, headers: {'location': location});
+    }
+
+    final queryString = query.isEmpty ? '' : Uri(queryParameters: query).query;
+    final path = request.url.path.startsWith('/')
+        ? request.url.path.substring(1)
+        : request.url.path;
+    return _proxyToUpstream(
+      request,
+      config,
+      jar,
+      httpClient,
+      registeredUpstream,
+      path,
+      expectedOrigin: origin,
+      dashboardOrigin: origin,
+      query: queryString,
+    );
+  };
+}
+
+Future<Response> _proxyToUpstream(
+  Request request,
+  RelayConfig config,
+  CookieJar jar,
+  http.Client client,
+  Upstream upstream,
+  String rest, {
+  required String expectedOrigin,
+  String? dashboardOrigin,
+  String? query,
+}) async {
+  final target = upstreamTarget(
+    Uri.parse(upstream.baseUrl),
+    rest,
+    query ?? request.url.query,
+  );
+  if (target == null) return _json(400, {'error': 'invalid path'});
+  if (_isWsUpgrade(request)) {
+    return _proxyWs(
+      request,
+      config,
+      jar,
+      upstream,
+      target,
+      expectedOrigin: expectedOrigin,
+      dashboardOrigin: dashboardOrigin,
+    );
+  }
+  return _proxyHttp(
+    request,
+    config,
+    jar,
+    client,
+    upstream,
+    target,
+    expectedOrigin: expectedOrigin,
+    dashboardOrigin: dashboardOrigin,
+  );
 }
 
 /// Joins [rest] under [base] as path segments. Returns null when [rest]
@@ -199,10 +300,15 @@ bool _isWsUpgrade(Request request) {
 
 /// Builds the `Set-Cookie` header for a relay session. [isSecure] enables the
 /// Secure attribute (only when served over https).
-String sessionSetCookie(String sessionId, {required bool isSecure}) {
+String sessionSetCookie(
+  String sessionId, {
+  required bool isSecure,
+  bool dashboard = false,
+}) {
   final secure = isSecure ? '; Secure' : '';
-  return '$sessionCookieName=$sessionId; Path=/; HttpOnly$secure; '
-      'SameSite=Strict';
+  final name = dashboard ? dashboardSessionCookieName : sessionCookieName;
+  final sameSite = dashboard ? 'Lax' : 'Strict';
+  return '$name=$sessionId; Path=/; HttpOnly$secure; SameSite=$sameSite';
 }
 
 /// Bearer check with constant-time comparison (length + xor accumulation).
@@ -226,14 +332,18 @@ bool _constantTimeEquals(String a, String b) {
 /// carry `Origin: <HERMUSE_RELAY_ORIGIN>`. Returns `null` when the request
 /// may proceed, otherwise the 403 [Response]. Disabled when no origin is
 /// configured (local development).
-Response? _checkCsrf(Request request, RelayConfig config) {
-  if (config.origin.isEmpty) return null;
+Response? _checkCsrf(
+  Request request,
+  RelayConfig config, {
+  required String expectedOrigin,
+}) {
+  if (expectedOrigin.isEmpty) return null;
   if (request.method == 'GET' ||
       request.method == 'HEAD' ||
       request.method == 'OPTIONS') {
     return null;
   }
-  if (request.headers['origin'] == config.origin) return null;
+  if (request.headers['origin'] == expectedOrigin) return null;
   return _json(403, {'error': 'bad origin'});
 }
 
@@ -243,15 +353,20 @@ Future<Response> _proxyHttp(
   CookieJar jar,
   http.Client client,
   Upstream upstream,
-  Uri target,
-) async {
-  final csrf = _checkCsrf(request, config);
+  Uri target, {
+  required String expectedOrigin,
+  String? dashboardOrigin,
+}) async {
+  final csrf = _checkCsrf(request, config, expectedOrigin: expectedOrigin);
   if (csrf != null) return csrf;
 
   // Sessions are created only when an upstream sets a cookie, so anonymous
   // traffic cannot grow the jar.
   var sessionId = CookieJar.sessionIdFromCookieHeader(
     request.headers['cookie'],
+    cookieName: dashboardOrigin == null
+        ? sessionCookieName
+        : dashboardSessionCookieName,
   );
   if (!jar.lookup(sessionId)) sessionId = null;
   String? newSessionCookie;
@@ -288,7 +403,8 @@ Future<Response> _proxyHttp(
   if (jarCookie != null) outHeaders['cookie'] = jarCookie;
 
   final upstreamReq = http.StreamedRequest(request.method, target)
-    ..headers.addAll(outHeaders);
+    ..headers.addAll(outHeaders)
+    ..followRedirects = dashboardOrigin == null;
   final requestLength = request.contentLength;
   if (requestLength != null) upstreamReq.contentLength = requestLength;
   unawaitedBytes(upstreamReq.sink, request.read());
@@ -312,7 +428,11 @@ Future<Response> _proxyHttp(
           request.requestedUri.scheme == 'https' ||
           (request.headers['x-forwarded-proto']?.split(',').first.trim() ==
               'https');
-      newSessionCookie = sessionSetCookie(sessionId, isSecure: tls);
+      newSessionCookie = sessionSetCookie(
+        sessionId,
+        isSecure: tls,
+        dashboard: dashboardOrigin != null,
+      );
     }
     jar.store(sessionId, upstream.id, target, setCookies);
   }
@@ -331,7 +451,13 @@ Future<Response> _proxyHttp(
         lower == 'content-length') {
       return;
     }
-    resHeaders[name] = value;
+    resHeaders[name] = lower == 'location' && dashboardOrigin != null
+        ? _rewriteDashboardLocation(
+            value,
+            Uri.parse(upstream.baseUrl),
+            dashboardOrigin,
+          )
+        : value;
   });
   // Stream the body (SSE/large responses) rather than buffering.
   return _withSession(
@@ -362,15 +488,21 @@ Future<Response> _proxyWs(
   RelayConfig config,
   CookieJar jar,
   Upstream upstream,
-  Uri httpTarget,
-) async {
+  Uri httpTarget, {
+  required String expectedOrigin,
+  String? dashboardOrigin,
+}) async {
   // shelf_web_socket enforces allowedOrigins itself (403 on mismatch); this
   // explicit check keeps the behaviour visible and testable at this layer.
-  if (config.origin.isNotEmpty && request.headers['origin'] != config.origin) {
+  if (expectedOrigin.isNotEmpty &&
+      request.headers['origin'] != expectedOrigin) {
     return _json(403, {'error': 'bad origin'});
   }
   final cookieSession = CookieJar.sessionIdFromCookieHeader(
     request.headers['cookie'],
+    cookieName: dashboardOrigin == null
+        ? sessionCookieName
+        : dashboardSessionCookieName,
   );
   final sessionId = jar.lookup(cookieSession) ? cookieSession : null;
   final wsTarget = httpTarget.replace(
@@ -422,7 +554,36 @@ Future<Response> _proxyWs(
       ),
       cancelOnError: false,
     );
-  }, allowedOrigins: config.origin.isEmpty ? null : [config.origin])(request);
+  }, allowedOrigins: expectedOrigin.isEmpty ? null : [expectedOrigin])(request);
+}
+
+String _rewriteDashboardLocation(
+  String location,
+  Uri upstreamBase,
+  String dashboardOrigin,
+) {
+  final uri = Uri.tryParse(location);
+  if (uri == null || !uri.hasScheme || uri.origin != upstreamBase.origin) {
+    return location;
+  }
+  final baseSegments = upstreamBase.pathSegments.where((s) => s.isNotEmpty);
+  final locationSegments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+  final matchesBase =
+      locationSegments.length >= baseSegments.length &&
+      baseSegments.indexed.every(
+        (entry) => locationSegments[entry.$1] == entry.$2,
+      );
+  final pathSegments = matchesBase
+      ? locationSegments.skip(baseSegments.length)
+      : locationSegments;
+  final path = '/${pathSegments.join('/')}';
+  return Uri.parse(dashboardOrigin)
+      .replace(
+        path: path,
+        query: uri.hasQuery ? uri.query : null,
+        fragment: uri.hasFragment ? uri.fragment : null,
+      )
+      .toString();
 }
 
 Response _json(int status, Map<String, Object?> body) => Response(

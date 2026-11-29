@@ -41,6 +41,27 @@ Future<void> main() async {
     'hermuse_relay listening on port ${server.port} '
     '(origin=${config.origin})',
   );
+  final dashboardPort = config.dashboardPort;
+  if (dashboardPort != null) {
+    await shelf_io.serve(
+      const Pipeline()
+          .addMiddleware(
+            logRequests(
+              logger: (message, isError) =>
+                  (isError ? stderr : stdout).writeln(_redactQuery(message)),
+            ),
+          )
+          .addHandler(
+            buildDashboardHandler(config: config, registry: registry, jar: jar),
+          ),
+      InternetAddress.anyIPv4,
+      dashboardPort,
+    );
+    stdout.writeln(
+      'hermuse_relay Dashboard listener on port $dashboardPort '
+      '(origin=${config.dashboardOrigin})',
+    );
+  }
 }
 
 /// Drops `?…` from a shelf log line (`<time> <elapsed> <METHOD> [<status>] <path?query>`).

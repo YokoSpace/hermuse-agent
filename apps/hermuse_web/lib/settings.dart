@@ -10,6 +10,7 @@ import 'package:yellow_stick_ui_core/yellow_stick_ui_core.dart';
 import 'package:yellow_stick_ui_web/yellow_stick_ui_web.dart';
 
 import 'scope.dart';
+import 'provider_settings.dart';
 import 'screens.dart';
 
 /// The same app menu in the desktop rail and compact navigation.
@@ -440,6 +441,11 @@ class _HermuseSettingsState extends State<HermuseSettings> {
                 ],
               ),
           ]),
+          ProviderSettingsPanel(
+            key: ValueKey('${component.instanceId}:${component.profile}'),
+            instanceId: component.instanceId,
+            profile: component.profile,
+          ),
           if (component.instanceId case final instanceId?)
             _PermissionsSection(
               key: ValueKey('$instanceId:${component.profile}'),

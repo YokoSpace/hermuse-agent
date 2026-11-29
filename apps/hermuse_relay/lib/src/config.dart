@@ -16,6 +16,12 @@ class RelayConfig {
   /// [RelayConfig.fromEnv]; only in-process tests construct it empty.
   final String origin;
 
+  /// Optional root-origin Dashboard listener. Disabled unless the port, origin,
+  /// and registered upstream URL are all configured.
+  final int? dashboardPort;
+  final String? dashboardOrigin;
+  final String? dashboardUpstreamUrl;
+
   /// Optional directory holding the built Jaspr site, served same-origin.
   final String? staticDir;
 
@@ -29,6 +35,9 @@ class RelayConfig {
     required this.adminToken,
     required this.origin,
     this.staticDir,
+    this.dashboardPort,
+    this.dashboardOrigin,
+    this.dashboardUpstreamUrl,
     this.upstreams = const [],
   });
 
@@ -59,6 +68,59 @@ class RelayConfig {
         'https://chat.example.com; refusing to start.',
       );
     }
+    final dashboardPortRaw = (env['HERMUSE_RELAY_DASHBOARD_PORT'] ?? '').trim();
+    final dashboardOriginRaw = (env['HERMUSE_RELAY_DASHBOARD_ORIGIN'] ?? '')
+        .trim();
+    final dashboardUpstreamRaw =
+        (env['HERMUSE_RELAY_DASHBOARD_UPSTREAM_URL'] ?? '').trim();
+    int? dashboardPort;
+    String? dashboardOrigin;
+    String? dashboardUpstreamUrl;
+    if (dashboardPortRaw.isNotEmpty) {
+      dashboardPort = int.tryParse(dashboardPortRaw);
+      if (dashboardPort == null ||
+          dashboardPort < 1 ||
+          dashboardPort > 65535 ||
+          dashboardPort == port) {
+        throw StateError(
+          'HERMUSE_RELAY_DASHBOARD_PORT must be a distinct TCP port; refusing to start.',
+        );
+      }
+    }
+    if (dashboardOriginRaw.isNotEmpty) {
+      final uri = Uri.tryParse(dashboardOriginRaw);
+      if (uri == null ||
+          !const {'http', 'https'}.contains(uri.scheme) ||
+          uri.host.isEmpty ||
+          uri.userInfo.isNotEmpty ||
+          uri.hasQuery ||
+          uri.hasFragment ||
+          (uri.path.isNotEmpty && uri.path != '/')) {
+        throw StateError(
+          'HERMUSE_RELAY_DASHBOARD_ORIGIN must be an HTTP(S) origin without credentials or a path; refusing to start.',
+        );
+      }
+      dashboardOrigin = uri.origin;
+    }
+    if (dashboardUpstreamRaw.isNotEmpty) {
+      try {
+        dashboardUpstreamUrl = normalizeUpstreamUrl(dashboardUpstreamRaw);
+      } on FormatException catch (e) {
+        throw StateError(
+          'HERMUSE_RELAY_DASHBOARD_UPSTREAM_URL: ${e.message}; refusing to start.',
+        );
+      }
+    }
+    final dashboardConfigCount = [
+      dashboardPort,
+      dashboardOrigin,
+      dashboardUpstreamUrl,
+    ].where((value) => value != null).length;
+    if (dashboardConfigCount != 0 && dashboardConfigCount != 3) {
+      throw StateError(
+        'HERMUSE_RELAY_DASHBOARD_PORT, HERMUSE_RELAY_DASHBOARD_ORIGIN, and HERMUSE_RELAY_DASHBOARD_UPSTREAM_URL must all be set together; refusing to start.',
+      );
+    }
     final staticDir = env['HERMUSE_RELAY_STATIC_DIR']?.trim();
     final upstreams = <String>[];
     for (final entry in (env['HERMUSE_RELAY_UPSTREAMS'] ?? '').split(',')) {
@@ -78,6 +140,9 @@ class RelayConfig {
       adminToken: token,
       origin: originUri.origin,
       staticDir: staticDir == null || staticDir.isEmpty ? null : staticDir,
+      dashboardPort: dashboardPort,
+      dashboardOrigin: dashboardOrigin,
+      dashboardUpstreamUrl: dashboardUpstreamUrl,
       upstreams: upstreams,
     );
   }

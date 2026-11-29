@@ -24,16 +24,47 @@ const _origin = 'http://localhost:9999';
 
 /// Fake upstream dashboard state, observable by tests.
 class FakeUpstream {
+  FakeUpstream({this.rootBody = 'dashboard-root'});
+
+  final String rootBody;
+  int requestCount = 0;
   String? lastHost;
   String? lastCookie;
+  String? lastAuthorization;
   String? lastWsOrigin;
   String? lastWsCookie;
   final wsClosed = Completer<void>();
 
   Handler get handler {
     return (Request request) async {
+      requestCount++;
       lastHost = request.headers['host'];
       lastCookie = request.headers['cookie'];
+      lastAuthorization = request.headers['authorization'];
+      if (request.url.path.isEmpty || request.url.path == '/') {
+        return Response.ok(
+          rootBody,
+          headers: {'set-cookie': 'dashboard=logged; Path=/; HttpOnly'},
+        );
+      }
+      if (request.url.path == 'assets/app.js') {
+        return Response.ok('window.dashboardLoaded = true;');
+      }
+      if (request.url.path == 'api/data') {
+        return Response.ok(
+          'query:${request.url.query};cookie:${request.headers['cookie'] ?? '<none>'};'
+          'auth:${request.headers['authorization'] ?? '<none>'}',
+        );
+      }
+      if (request.url.path == 'redirect') {
+        return Response(
+          302,
+          headers: {
+            'location': 'http://127.0.0.1:$_upstreamPort/login?from=dashboard',
+            'set-cookie': 'redirected=yes; Path=/; HttpOnly',
+          },
+        );
+      }
       if (request.url.path == 'login') {
         return Response.ok(
           'logged in',
@@ -49,7 +80,7 @@ class FakeUpstream {
       if (request.url.path == 'submit') {
         return Response.ok('submitted');
       }
-      if (request.url.path == 'ws') {
+      if (request.url.path == 'ws' || request.url.path == 'api/ws') {
         return webSocketHandler((WebSocketChannel socket, String? protocol) {
           lastWsOrigin = request.headers['origin'];
           lastWsCookie = request.headers['cookie'];
@@ -70,11 +101,22 @@ class Harness {
   late final FakeUpstream fake;
   late final HttpServer upstreamServer;
   late final HttpServer relayServer;
+  late final HttpServer dashboardServer;
+  HttpServer? secondUpstreamServer;
+  HttpServer? secondDashboardServer;
+  FakeUpstream? secondFake;
+  String? secondUpstreamId;
   late final UpstreamRegistry registry;
   late final String upstreamId;
   final browser = http.Client();
+  final secondBrowser = http.Client();
+  late final CookieJar jar;
 
   Uri get relayBase => Uri.parse('http://127.0.0.1:${relayServer.port}');
+  Uri get dashboardBase =>
+      Uri.parse('http://127.0.0.1:${dashboardServer.port}');
+  Uri get secondDashboardBase =>
+      Uri.parse('http://127.0.0.1:${secondDashboardServer!.port}');
 
   Future<void> start() async {
     fake = FakeUpstream();
@@ -84,19 +126,56 @@ class Harness {
       0,
     );
     registry = UpstreamRegistry(sqlite3.openInMemory());
+    final base = 'http://127.0.0.1:${upstreamServer.port}';
+    upstreamId = registry.register(base, 'fake').id;
+    jar = CookieJar();
     final config = RelayConfig(
       port: 0,
       dbPath: ':memory:',
       adminToken: _adminToken,
       origin: _origin,
+      dashboardPort: 8788,
+      dashboardOrigin: 'https://dashboard.example.invalid',
+      dashboardUpstreamUrl: normalizeUpstreamUrl(base),
     );
     relayServer = await shelf_io.serve(
-      buildHandler(config: config, registry: registry, jar: CookieJar()),
+      buildHandler(config: config, registry: registry, jar: jar),
       InternetAddress.loopbackIPv4,
       0,
     );
-    final base = 'http://127.0.0.1:${upstreamServer.port}';
-    upstreamId = registry.register(base, 'fake').id;
+    dashboardServer = await shelf_io.serve(
+      buildDashboardHandler(config: config, registry: registry, jar: jar),
+      InternetAddress.loopbackIPv4,
+      0,
+    );
+    _upstreamPort = upstreamServer.port;
+  }
+
+  Future<void> addSecondDashboard() async {
+    final fake = FakeUpstream(rootBody: 'dashboard-two-root');
+    final server = await shelf_io.serve(
+      fake.handler,
+      InternetAddress.loopbackIPv4,
+      0,
+    );
+    secondFake = fake;
+    secondUpstreamServer = server;
+    final base = 'http://127.0.0.1:${server.port}';
+    secondUpstreamId = registry.register(base, 'second').id;
+    final config = RelayConfig(
+      port: 0,
+      dbPath: ':memory:',
+      adminToken: _adminToken,
+      origin: _origin,
+      dashboardPort: 8789,
+      dashboardOrigin: 'https://dashboard-two.example.invalid',
+      dashboardUpstreamUrl: normalizeUpstreamUrl(base),
+    );
+    secondDashboardServer = await shelf_io.serve(
+      buildDashboardHandler(config: config, registry: registry, jar: jar),
+      InternetAddress.loopbackIPv4,
+      0,
+    );
   }
 
   Map<String, String> get adminHeaders => {
@@ -110,10 +189,27 @@ class Harness {
 
   Future<void> stop() async {
     browser.close();
+    secondBrowser.close();
     await relayServer.close(force: true);
+    await dashboardServer.close(force: true);
+    await secondDashboardServer?.close(force: true);
+    await secondUpstreamServer?.close(force: true);
     await upstreamServer.close(force: true);
     registry.close();
   }
+}
+
+late int _upstreamPort;
+
+Future<http.Response> _sendWithoutRedirects(
+  http.Client client,
+  Uri uri, {
+  Map<String, String> headers = const {},
+}) async {
+  final request = http.Request('GET', uri)
+    ..followRedirects = false
+    ..headers.addAll(headers);
+  return http.Response.fromStream(await client.send(request));
 }
 
 void main() {
@@ -321,6 +417,200 @@ void main() {
     );
   });
 
+  test('root Dashboard proxies assets, REST, redirects, and cookies', () async {
+    final selected = await _sendWithoutRedirects(
+      h.browser,
+      h.dashboardBase.replace(queryParameters: {'instance': h.upstreamId}),
+      headers: {'x-forwarded-proto': 'https'},
+    );
+    expect(selected.statusCode, 302);
+    expect(selected.headers['location'], '/');
+    expect(selected.headers['set-cookie'], isNull);
+
+    final root = await h.browser.get(
+      h.dashboardBase,
+      headers: {'x-forwarded-proto': 'https'},
+    );
+    expect(root.statusCode, 200);
+    expect(root.body, 'dashboard-root');
+    final sessionCookie = root.headers['set-cookie']!;
+    expect(sessionCookie, contains('$dashboardSessionCookieName='));
+    expect(sessionCookie, contains('SameSite=Lax'));
+    expect(sessionCookie, isNot(contains('hermuse_dashboard_instance')));
+    final cookies = sessionCookie.split(';').first;
+
+    final asset = await h.browser.get(
+      h.dashboardBase.replace(path: '/assets/app.js'),
+      headers: {'cookie': cookies},
+    );
+    expect(asset.statusCode, 200);
+    expect(asset.body, contains('dashboardLoaded'));
+
+    final api = await h.browser.get(
+      h.dashboardBase.replace(
+        path: '/api/data',
+        queryParameters: {'q': 'ready'},
+      ),
+      headers: {'cookie': cookies, 'authorization': 'Basic YWxpY2U6cHc='},
+    );
+    expect(api.statusCode, 200);
+    expect(api.body, contains('query:q=ready'));
+    expect(api.body, contains('cookie:dashboard=logged'));
+    expect(api.body, contains('auth:Basic YWxpY2U6cHc='));
+
+    final redirect = await _sendWithoutRedirects(
+      h.browser,
+      h.dashboardBase.replace(path: '/redirect'),
+      headers: {'cookie': cookies},
+    );
+    expect(redirect.statusCode, 302);
+    expect(
+      redirect.headers['location'],
+      'https://dashboard.example.invalid/login?from=dashboard',
+    );
+    expect(
+      redirect.headers['set-cookie'] ?? '',
+      isNot(contains('redirected=')),
+    );
+  });
+
+  test(
+    'root Dashboard keeps its Origin check and proxies WebSockets',
+    () async {
+      final root = await h.browser.get(
+        h.dashboardBase,
+        headers: {'x-forwarded-proto': 'https'},
+      );
+      final cookies = root.headers['set-cookie']!.split(';').first;
+      final rejected = await h.browser.post(
+        h.dashboardBase.replace(path: '/submit'),
+        headers: {'cookie': cookies, 'origin': _origin},
+        body: 'no',
+      );
+      expect(rejected.statusCode, 403);
+      final accepted = await h.browser.post(
+        h.dashboardBase.replace(path: '/submit'),
+        headers: {
+          'cookie': cookies,
+          'origin': 'https://dashboard.example.invalid',
+        },
+        body: 'yes',
+      );
+      expect(accepted.statusCode, 200);
+
+      final socket = await WebSocket.connect(
+        'ws://127.0.0.1:${h.dashboardServer.port}/api/ws',
+        headers: {
+          'Origin': 'https://dashboard.example.invalid',
+          'Cookie': cookies,
+        },
+      );
+      socket.add('dashboard');
+      expect(
+        await socket.first.timeout(const Duration(seconds: 5)),
+        'echo:dashboard',
+      );
+      expect(h.fake.lastWsOrigin, isNull);
+      expect(h.fake.lastWsCookie, contains('dashboard=logged'));
+      await socket.close();
+    },
+  );
+
+  test(
+    'Dashboard refuses requests after its upstream is deregistered',
+    () async {
+      final deleted = await h.browser.delete(
+        h.relayBase.replace(path: '/admin/upstreams/${h.upstreamId}'),
+        headers: {'authorization': 'Bearer $_adminToken', 'origin': _origin},
+      );
+      expect(deleted.statusCode, 200);
+      final upstreamRequests = h.fake.requestCount;
+
+      final httpResponse = await h.browser.get(h.dashboardBase);
+      expect(httpResponse.statusCode, 404);
+      await expectLater(
+        WebSocket.connect(
+          'ws://127.0.0.1:${h.dashboardServer.port}/api/ws',
+          headers: {'Origin': 'https://dashboard.example.invalid'},
+        ),
+        throwsA(isA<WebSocketException>()),
+      );
+      expect(h.fake.requestCount, upstreamRequests);
+    },
+  );
+
+  test('two Dashboard origins stay pinned across two browser tabs', () async {
+    await h.addSecondDashboard();
+    expect(
+      () => buildDashboardHandler(
+        config: RelayConfig(
+          port: 0,
+          dbPath: ':memory:',
+          adminToken: _adminToken,
+          origin: _origin,
+          dashboardPort: 8790,
+          dashboardOrigin: 'https://unknown.example.invalid',
+          dashboardUpstreamUrl: 'http://unregistered.invalid',
+        ),
+        registry: h.registry,
+        jar: h.jar,
+      ),
+      throwsStateError,
+    );
+    final firstTab = await h.browser.get(h.dashboardBase);
+    final secondTab = await h.secondBrowser.get(h.secondDashboardBase);
+    expect(firstTab.body, 'dashboard-root');
+    expect(secondTab.body, 'dashboard-two-root');
+
+    final secondId = h.secondUpstreamId!;
+    final firstRequests = h.fake.requestCount;
+    final secondRequests = h.secondFake!.requestCount;
+    final mismatch = await _sendWithoutRedirects(
+      h.browser,
+      h.dashboardBase.replace(queryParameters: {'instance': secondId}),
+    );
+    expect(mismatch.statusCode, 403);
+    expect(h.fake.requestCount, firstRequests);
+    expect(h.secondFake!.requestCount, secondRequests);
+
+    final firstAgain = await h.browser.get(
+      h.dashboardBase,
+      headers: {'cookie': firstTab.headers['set-cookie']!.split(';').first},
+    );
+    final secondAgain = await h.secondBrowser.get(
+      h.secondDashboardBase,
+      headers: {'cookie': secondTab.headers['set-cookie']!.split(';').first},
+    );
+    expect(firstAgain.body, 'dashboard-root');
+    expect(secondAgain.body, 'dashboard-two-root');
+  });
+
+  test('Dashboard and app sessions use distinct cookie names', () {
+    final appCookie = sessionSetCookie('app-session', isSecure: true);
+    final dashboardCookie = sessionSetCookie(
+      'dashboard-session',
+      isSecure: true,
+      dashboard: true,
+    );
+    expect(appCookie, contains('$sessionCookieName=app-session'));
+    expect(appCookie, contains('SameSite=Strict'));
+    expect(
+      dashboardCookie,
+      contains('$dashboardSessionCookieName=dashboard-session'),
+    );
+    expect(dashboardCookie, contains('SameSite=Lax'));
+    final browserCookies =
+        '${appCookie.split(';').first}; ${dashboardCookie.split(';').first}';
+    expect(CookieJar.sessionIdFromCookieHeader(browserCookies), 'app-session');
+    expect(
+      CookieJar.sessionIdFromCookieHeader(
+        browserCookies,
+        cookieName: dashboardSessionCookieName,
+      ),
+      'dashboard-session',
+    );
+  });
+
   group('normalizeUpstreamUrl', () {
     test('lowercases scheme/host, strips slash/query/fragment', () {
       expect(
@@ -386,6 +676,52 @@ void main() {
         );
       }
     });
+    test(
+      'Dashboard listener is disabled unless its port and origin are set',
+      () {
+        final base = {
+          'HERMUSE_RELAY_ADMIN_TOKEN': 'tok',
+          'HERMUSE_RELAY_PORT': '8787',
+          'HERMUSE_RELAY_ORIGIN': _origin,
+        };
+        final disabled = RelayConfig.fromEnv(base);
+        expect(disabled.dashboardPort, isNull);
+        expect(disabled.dashboardOrigin, isNull);
+        expect(disabled.dashboardUpstreamUrl, isNull);
+
+        final enabled = RelayConfig.fromEnv({
+          ...base,
+          'HERMUSE_RELAY_DASHBOARD_PORT': '8788',
+          'HERMUSE_RELAY_DASHBOARD_ORIGIN': 'https://dashboard.example:8443',
+          'HERMUSE_RELAY_DASHBOARD_UPSTREAM_URL': 'http://hermes:9119',
+        });
+        expect(enabled.dashboardPort, 8788);
+        expect(enabled.dashboardOrigin, 'https://dashboard.example:8443');
+        expect(enabled.dashboardUpstreamUrl, 'http://hermes:9119');
+        for (final invalid in [
+          {...base, 'HERMUSE_RELAY_DASHBOARD_PORT': '8788'},
+          {
+            ...base,
+            'HERMUSE_RELAY_DASHBOARD_ORIGIN': 'https://dashboard.example',
+            'HERMUSE_RELAY_DASHBOARD_UPSTREAM_URL': 'http://hermes:9119',
+          },
+          {
+            ...base,
+            'HERMUSE_RELAY_DASHBOARD_PORT': '8787',
+            'HERMUSE_RELAY_DASHBOARD_ORIGIN': 'https://dashboard.example',
+            'HERMUSE_RELAY_DASHBOARD_UPSTREAM_URL': 'http://hermes:9119',
+          },
+          {
+            ...base,
+            'HERMUSE_RELAY_DASHBOARD_PORT': '8788',
+            'HERMUSE_RELAY_DASHBOARD_ORIGIN': 'https://dashboard.example/path',
+            'HERMUSE_RELAY_DASHBOARD_UPSTREAM_URL': 'http://hermes:9119',
+          },
+        ]) {
+          expect(() => RelayConfig.fromEnv(invalid), throwsStateError);
+        }
+      },
+    );
     test('refuses to start without a valid web app origin', () {
       for (final origin in [null, '', 'chat.example.com', 'https://a/b']) {
         expect(

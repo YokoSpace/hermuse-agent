@@ -25,6 +25,7 @@ import 'package:hermuse_web/mascot.dart' as _mascot;
 import 'package:hermuse_web/message.dart' as _message;
 import 'package:hermuse_web/onboarding.dart' as _onboarding;
 import 'package:hermuse_web/panel.dart' as _panel;
+import 'package:hermuse_web/provider_settings.dart' as _provider_settings;
 import 'package:hermuse_web/rail.dart' as _rail;
 import 'package:hermuse_web/route.dart' as _route;
 import 'package:hermuse_web/scope.dart' as _scope;
@@ -108,6 +109,7 @@ ServerOptions get defaultServerOptions => ServerOptions(
     ..._message.MessageRow.styles,
     ..._onboarding.HermuseOnboarding.styles,
     ..._panel.HermusePanel.styles,
+    ..._provider_settings.ProviderSettingsPanel.styles,
     ..._rail.HermuseRail.styles,
     ..._route.HermuseRouteEmpty.styles,
     ..._route.HermuseRouteSkeleton.styles,

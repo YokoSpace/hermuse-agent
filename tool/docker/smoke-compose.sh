@@ -12,6 +12,9 @@ export HERMES_REVISION=130b8f2c5dbca93a81aa396dd2ba44420d78f6f0
 export HERMES_IMAGE="${COMPOSE_PROJECT_NAME}-hermes:local"
 export HERMUSE_WEB_IMAGE="${COMPOSE_PROJECT_NAME}-web:local"
 export HERMUSE_RELAY_ORIGIN=https://app.example.invalid
+export HERMUSE_RELAY_DASHBOARD_PORT=8788
+export HERMUSE_RELAY_DASHBOARD_ORIGIN=http://relay:8788
+export HERMUSE_RELAY_DASHBOARD_UPSTREAM_URL=http://hermes:9119
 export HERMUSE_RELAY_ADMIN_TOKEN=smoke-only-admin-token
 export HERMES_DASHBOARD_BASIC_AUTH_USERNAME=smoke-user
 export HERMES_DASHBOARD_BASIC_AUTH_PASSWORD=smoke-only-password
@@ -87,6 +90,7 @@ relay_db_mode=$(compose exec -T relay stat -c %a /var/lib/hermuse-relay)
 echo 'Relay registry volume writable by its runtime user: PASS'
 
 api_output=$(compose exec -T -e HERMUSE_RELAY_ORIGIN="$HERMUSE_RELAY_ORIGIN" \
+  -e HERMUSE_RELAY_DASHBOARD_ORIGIN="$HERMUSE_RELAY_DASHBOARD_ORIGIN" \
   -e HERMUSE_RELAY_ADMIN_TOKEN="$HERMUSE_RELAY_ADMIN_TOKEN" \
   hermes python3 - < tool/docker/smoke-api.py)
 printf '%s\n' "$api_output"
@@ -94,6 +98,7 @@ upstream_id=$(printf '%s\n' "$api_output" | sed -n 's/^upstream_id=//p')
 [ -n "$upstream_id" ]
 compose up -d --force-recreate relay >/dev/null
 api_output=$(compose exec -T -e HERMUSE_RELAY_ORIGIN="$HERMUSE_RELAY_ORIGIN" \
+  -e HERMUSE_RELAY_DASHBOARD_ORIGIN="$HERMUSE_RELAY_DASHBOARD_ORIGIN" \
   -e HERMUSE_RELAY_ADMIN_TOKEN="$HERMUSE_RELAY_ADMIN_TOKEN" \
   -e EXPECTED_UPSTREAM_ID="$upstream_id" \
   hermes python3 - < tool/docker/smoke-api.py)
